@@ -132,11 +132,13 @@ import com.cowork.desktop.client.domain.model.ProjectStatus
 import com.cowork.desktop.client.domain.model.TeamRole
 import com.cowork.desktop.client.domain.model.TeamSummary
 import com.cowork.desktop.client.domain.model.Thread
+import com.cowork.desktop.client.domain.model.ThreadStatus
 import com.cowork.desktop.client.domain.model.TimeFormat
 import com.cowork.desktop.client.domain.model.Webhook
 import com.cowork.desktop.client.domain.model.UserStatus
 import com.cowork.desktop.client.feature.main.component.MainComponent
 import com.cowork.desktop.client.feature.main.store.MainStore
+import com.cowork.desktop.client.data.remote.ChatApi
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.ThreadRepository
 import com.cowork.desktop.client.data.repository.UserRepository
@@ -1816,7 +1818,7 @@ private fun ThreadDetailDialog(
         actionError = null
         while (true) {
             runCatching {
-                loadThreadReplies(chatRepository, thread.channelId, thread.parentMessageId)
+                loadThreadReplies(chatRepository, thread.channelId, thread.id)
             }.onSuccess {
                 threadMessages = it
                 actionError = null
@@ -1920,8 +1922,8 @@ private fun ThreadDetailDialog(
                     value = replyDraft,
                     onValueChange = { replyDraft = it },
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    placeholder = { Text("스레드에 답글…") },
-                    enabled = !thread.isArchived,
+                    placeholder = { Text(if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…") },
+                    enabled = !thread.isArchived && thread.status == ThreadStatus.ACTIVE,
                     trailingIcon = {
                         TextButton(
                             onClick = {
@@ -1936,7 +1938,8 @@ private fun ThreadDetailDialog(
                                         channelId = thread.channelId,
                                         authorId = state.accountId ?: -1,
                                         content = content,
-                                        parentMessageId = thread.parentMessageId,
+                                        parentMessageId = null,
+                                        threadId = thread.id,
                                         type = com.cowork.desktop.client.domain.model.MessageType.Text,
                                         fileUrl = null,
                                         fileName = null,
@@ -1950,8 +1953,8 @@ private fun ThreadDetailDialog(
                                             teamId = state.selectedTeamId,
                                             projectId = state.selectedProjectId,
                                             content = content,
-                                            parentMessageId = thread.parentMessageId,
                                             clientMessageId = optimisticId,
+                                            threadId = thread.id,
                                         )
                                     }
                                     if (result.isFailure) {
@@ -1963,7 +1966,7 @@ private fun ThreadDetailDialog(
                                     for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                                         delay(waitMillis)
                                         val loaded = runCatching {
-                                            loadThreadReplies(chatRepository, thread.channelId, thread.parentMessageId)
+                                            loadThreadReplies(chatRepository, thread.channelId, thread.id)
                                         }.getOrNull() ?: continue
                                         val persisted = loaded.any {
                                             it.clientMessageId == optimisticId ||
@@ -1988,7 +1991,7 @@ private fun ThreadDetailDialog(
 private suspend fun loadThreadReplies(
     chatRepository: ChatRepository,
     channelId: Long,
-    parentMessageId: String,
+    threadId: Long,
 ): List<com.cowork.desktop.client.domain.model.ChatMessage> {
     val messages = mutableListOf<com.cowork.desktop.client.domain.model.ChatMessage>()
     var before: String? = null
@@ -1996,11 +1999,10 @@ private suspend fun loadThreadReplies(
         val page = chatRepository.getMessages(
             channelId = channelId,
             before = before,
-            limit = 100,
-            parentMessageId = parentMessageId,
+            threadId = threadId,
         )
         messages += page
-        if (page.size < 100) return messages.distinctBy { it.id }
+        if (page.size < ChatApi.MESSAGE_PAGE_SIZE) return messages.distinctBy { it.id }
         before = page.lastOrNull()?.id ?: return messages.distinctBy { it.id }
     }
     return messages.distinctBy { it.id }

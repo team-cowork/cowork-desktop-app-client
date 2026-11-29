@@ -3,12 +3,16 @@ package com.cowork.desktop.client.data.remote
 import com.cowork.desktop.client.data.network.FakeHttpEngine
 import com.cowork.desktop.client.data.network.FakeResponse
 import com.cowork.desktop.client.data.network.createHttpClient
+import com.cowork.desktop.client.domain.model.ChatAttachment
 import com.cowork.desktop.client.domain.model.ChatMessageSearchQuery
+import com.cowork.desktop.client.domain.model.ThreadStatus
 import com.cowork.desktop.client.domain.model.WebhookAuthor
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -31,7 +35,7 @@ class ChatApiTest {
             "mentionedMessage":{"_id":"m0","authorId":null,"webhook":$WEBHOOK,"content":"원본","type":"TEXT","createdAt":"2026-01-01T00:00:00Z"}}]}""",
         )
 
-        val message = api.getMessages("token", channelId = 10, before = null, limit = 50).single()
+        val message = api.getMessages("token", channelId = 10, before = null).single()
 
         assertNull(message.authorId)
         assertEquals(WebhookAuthor(5, "CI 봇", null), message.webhook)
@@ -60,5 +64,53 @@ class ChatApiTest {
         val preview = dmApi.getDms("token").single().lastMessage
         assertNull(preview?.authorId)
         assertEquals(5L, preview?.webhook?.id)
+    }
+
+    @Test
+    fun threadMessagesAreQueriedAndSentByThreadId() = runBlocking {
+        val (api, engine) = api("""{"data":[{"_id":"m1","channelId":10,"authorId":2,"content":"x","type":"TEXT","threadId":7}]}""")
+
+        val message = api.getMessages("token", channelId = 10, before = "b1", threadId = 7).single()
+        assertEquals(7L, message.threadId)
+        val url = engine.requests.single().url
+        assertTrue("threadId=7" in url && "before=b1" in url, url)
+        assertFalse("limit=" in url, url)
+
+        api.sendMessage(
+            "token", channelId = 10, teamId = 1, content = "답글",
+            attachments = listOf(ChatAttachment("a.png", 3, "image/png", objectKey = "k1", spoiler = true)),
+            clientMessageId = "c1", threadId = 7,
+        )
+        val body = engine.requests.last().body
+        assertTrue(""""threadId":7""" in body && """"spoiler":true""" in body, body)
+        assertFalse("parentMessageId" in body, body)
+    }
+
+    @Test
+    fun attachmentMessageRequiresClientMessageId() = runBlocking {
+        val (api, engine) = api("""{"data":{"queued":true}}""")
+        assertFailsWith<IllegalArgumentException> {
+            api.sendMessage(
+                "token", channelId = 10, teamId = 1, content = "",
+                attachments = listOf(ChatAttachment("a.png", 3, "image/png", objectKey = "k1")),
+            )
+        }
+        assertTrue(engine.requests.isEmpty())
+    }
+
+    @Test
+    fun threadResponseCarriesStatusAndTimestamps() = runBlocking {
+        val engine = FakeHttpEngine {
+            FakeResponse(
+                HttpStatusCode.OK,
+                """{"status":"OK","code":200,"message":"OK","data":{"content":[{"id":7,"channelId":10,"name":"논의","parentMessageId":"m1","isArchived":false,
+                "status":"PENDING","createdBy":2,"createdAt":"2026-01-01T00:00:00","updatedAt":"2026-01-01T00:00:01"}],
+                "totalPages":1}}""",
+            )
+        }
+        val thread = ThreadApi(createHttpClient(engine), "https://gw.test/api/channel").getThreads("token", 10).single()
+        assertEquals(ThreadStatus.PENDING, thread.status)
+        assertEquals("2026-01-01T00:00:00", thread.createdAt)
+        assertEquals("2026-01-01T00:00:01", thread.updatedAt)
     }
 }

@@ -46,9 +46,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 
-private const val MESSAGE_FETCH_PAGE_SIZE = 100
-private const val ROOT_MESSAGE_PAGE_SIZE = 50
-private const val MAX_ROOT_MESSAGE_PAGES = 5
 
 internal fun <T> List<T>.moveItem(fromIndex: Int, toIndex: Int): List<T> {
     if (fromIndex !in indices || toIndex !in indices || fromIndex == toIndex) return this
@@ -428,23 +425,8 @@ class MainStoreFactory(
         private fun loadMessages(channelId: Long) {
             scope.launch {
                 dispatch(Msg.SetLoadingMessages(true))
-                val result = runCatching {
-                    val roots = mutableListOf<ChatMessage>()
-                    var before: String? = null
-                    var pageCount = 0
-                    while (roots.size < ROOT_MESSAGE_PAGE_SIZE && pageCount < MAX_ROOT_MESSAGE_PAGES) {
-                        val page = chatRepository.getMessages(
-                            channelId = channelId,
-                            before = before,
-                            limit = MESSAGE_FETCH_PAGE_SIZE,
-                        )
-                        roots += page.filter { it.parentMessageId == null }
-                        if (page.size < MESSAGE_FETCH_PAGE_SIZE) break
-                        before = page.lastOrNull()?.id ?: break
-                        pageCount++
-                    }
-                    roots.take(ROOT_MESSAGE_PAGE_SIZE)
-                }
+                // threadId 없이 조회하면 서버가 스레드 메시지를 빼고 준다. 인라인 답장(parentMessageId)은 채널 메시지다.
+                val result = runCatching { chatRepository.getMessages(channelId = channelId) }
                 if (state().selectedChannelId != channelId) return@launch
                 result
                     .onSuccess { messages -> dispatch(Msg.SetMessages(messages)) }

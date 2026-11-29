@@ -13,8 +13,7 @@ interface ChatRepository {
     suspend fun getMessages(
         channelId: Long,
         before: String? = null,
-        limit: Int = 50,
-        parentMessageId: String? = null,
+        threadId: Long? = null,
     ): List<ChatMessage>
 
     suspend fun sendMessage(
@@ -25,6 +24,7 @@ interface ChatRepository {
         attachments: List<ChatAttachment> = emptyList(),
         parentMessageId: String? = null,
         clientMessageId: String? = null,
+        threadId: Long? = null,
     )
 
     suspend fun editMessage(channelId: Long, messageId: String, content: String)

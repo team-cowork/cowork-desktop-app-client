@@ -22,6 +22,8 @@ data class ChatMessage(
     val mentionedMessage: MentionedChatMessage? = null,
     val updatedAt: String? = null,
     val webhook: WebhookAuthor? = null,
+    /** 스레드 메시지면 스레드 ID. parentMessageId는 인라인 답장 대상이다. */
+    val threadId: Long? = null,
 )
 
 enum class MessageType {

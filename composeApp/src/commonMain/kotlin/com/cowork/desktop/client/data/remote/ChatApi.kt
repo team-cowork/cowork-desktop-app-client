@@ -44,18 +44,23 @@ class ChatApi(
     private val client: HttpClient,
     private val baseUrl: String,
 ) {
+    /** 서버는 페이지 크기를 받지 않고 한 번에 최대 [MESSAGE_PAGE_SIZE]개를 준다. threadId가 없으면 스레드 밖 채널 메시지만 온다. */
     suspend fun getMessages(
         accessToken: String,
         channelId: Long,
-        before: String?,
-        limit: Int,
+        before: String? = null,
+        after: String? = null,
+        around: String? = null,
         parentMessageId: String? = null,
+        threadId: Long? = null,
     ): List<ChatMessage> =
         client.get("$baseUrl/channels/$channelId/messages") {
             bearerAuth(accessToken)
             before?.let { parameter("before", it) }
-            parameter("limit", limit)
+            after?.let { parameter("after", it) }
+            around?.let { parameter("around", it) }
             parentMessageId?.let { parameter("parentMessageId", it) }
+            threadId?.let { parameter("threadId", it) }
         }.bodyPayload<List<MessageResponse>>().map(MessageResponse::toDomain)
 
     suspend fun sendMessage(
@@ -67,7 +72,10 @@ class ChatApi(
         attachments: List<ChatAttachment> = emptyList(),
         parentMessageId: String? = null,
         clientMessageId: String? = null,
+        threadId: Long? = null,
     ) {
+        // 서버는 첨부 메시지의 재시도 키로 clientMessageId를 요구한다.
+        require(attachments.isEmpty() || clientMessageId != null) { "첨부 메시지에는 clientMessageId가 필요합니다." }
         client.post("$baseUrl/channels/$channelId/messages") {
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
@@ -85,6 +93,7 @@ class ChatApi(
                     },
                     parentMessageId = parentMessageId,
                     clientMessageId = clientMessageId,
+                    threadId = threadId,
                 ),
             )
         }
@@ -294,6 +303,7 @@ class ChatApi(
         val attachments: List<AttachmentRequest> = emptyList(),
         val parentMessageId: String? = null,
         val clientMessageId: String? = null,
+        val threadId: Long? = null,
     )
 
     @Serializable
@@ -484,6 +494,7 @@ class ChatApi(
         val webhook: WebhookAuthorResponse? = null,
         val content: String,
         val parentMessageId: String? = null,
+        val threadId: Long? = null,
         val type: String = "TEXT",
         val attachments: List<AttachmentResponse> = emptyList(),
         val reactions: List<ReactionResponse> = emptyList(),
@@ -509,6 +520,7 @@ class ChatApi(
                 authorId = authorId,
                 content = content,
                 parentMessageId = parentMessageId,
+                threadId = threadId,
                 type = type.toMessageType(),
                 fileUrl = null,
                 fileName = fileName ?: firstAttachment?.name,
@@ -591,8 +603,10 @@ class ChatApi(
         return responseJson.decodeFromJsonElement(payload)
     }
 
-    private companion object {
-        val responseJson = Json {
+    companion object {
+        const val MESSAGE_PAGE_SIZE = 100
+
+        private val responseJson = Json {
             ignoreUnknownKeys = true
             isLenient = true
         }

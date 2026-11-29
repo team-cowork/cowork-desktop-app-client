@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.cowork.desktop.client.data.remote.ChatApi
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.ChatMessage
@@ -61,8 +62,8 @@ internal fun DirectMessageDialog(
         isLoading = true
         error = null
         runCatching {
-            messages = chatRepository.getMessages(channelId, limit = 100)
-            hasMore = messages.size == 100
+            messages = chatRepository.getMessages(channelId)
+            hasMore = messages.size == ChatApi.MESSAGE_PAGE_SIZE
             if (currentUserId == null) currentUserId = userRepository.getMyProfile()?.id
             val conversation = chatRepository.getDms().firstOrNull { it.channelId == channelId }
             otherUser = conversation?.otherUserId?.let { userRepository.getUserProfile(it) }
@@ -74,7 +75,7 @@ internal fun DirectMessageDialog(
     LaunchedEffect(channelId) {
         while (true) {
             delay(3_000)
-            val loaded = runCatching { chatRepository.getMessages(channelId, limit = 100) }.getOrNull() ?: continue
+            val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
             val pending = messages.filter { it.id.startsWith("optimistic-dm-") }.filterNot { optimistic ->
                 loaded.any {
                     it.clientMessageId == optimistic.clientMessageId ||
@@ -114,10 +115,10 @@ internal fun DirectMessageDialog(
                                 val before = messages.lastOrNull()?.id ?: return@OutlinedButton
                                 scope.launch {
                                     isLoadingMore = true
-                                    runCatching { chatRepository.getMessages(channelId, before = before, limit = 100) }
+                                    runCatching { chatRepository.getMessages(channelId, before = before) }
                                         .onSuccess { older ->
                                             messages = (messages + older).distinctBy(ChatMessage::id)
-                                            hasMore = older.size == 100
+                                            hasMore = older.size == ChatApi.MESSAGE_PAGE_SIZE
                                         }
                                         .onFailure { error = it.userMessage() }
                                     isLoadingMore = false
@@ -189,7 +190,7 @@ internal fun DirectMessageDialog(
                             // 서버는 Kafka 큐 등록 직후 응답하므로 저장 완료까지 짧게 재조회한다.
                             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                                 delay(waitMillis)
-                                val loaded = runCatching { chatRepository.getMessages(channelId, limit = 100) }.getOrNull() ?: continue
+                                val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
                                 val persisted = loaded.any {
                                     it.clientMessageId == optimisticId ||
                                         (it.authorId == optimistic.authorId && it.content == content)
