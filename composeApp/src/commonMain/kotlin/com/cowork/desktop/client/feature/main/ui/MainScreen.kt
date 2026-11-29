@@ -146,6 +146,7 @@ import com.cowork.desktop.client.domain.model.UserProfileUpdate
 import com.cowork.desktop.client.domain.model.UserStatusUpdate
 import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.ui.theme.CoworkTheme
+import com.cowork.desktop.client.util.RemoteImageCache
 import com.cowork.desktop.client.util.decodeImageBitmap
 import com.cowork.desktop.client.util.horizontalResizeCursor
 import com.cowork.desktop.client.util.pickImageBytes
@@ -1179,14 +1180,15 @@ private fun ProfileAvatar(
     }
 }
 
+private val remoteImageCache = RemoteImageCache<ImageBitmap>(maxEntries = 256)
+
 @Composable
 private fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
-    val imageState = produceState<ImageBitmap?>(initialValue = null, key1 = imageUrl) {
-        value = null
-        val url = imageUrl?.takeIf { it.isNotBlank() } ?: return@produceState
-        value = runCatching {
-            decodeImageBitmap(httpClient.get(url).readRawBytes())
-        }.getOrNull()
+    val url = imageUrl?.takeIf { it.isNotBlank() }
+    val imageState = produceState(initialValue = url?.let(remoteImageCache::peek), key1 = url) {
+        value = url?.let(remoteImageCache::peek)
+        if (url == null || value != null) return@produceState
+        value = remoteImageCache.get(url) { decodeImageBitmap(httpClient.get(it).readRawBytes()) }
     }
     return imageState.value
 }
