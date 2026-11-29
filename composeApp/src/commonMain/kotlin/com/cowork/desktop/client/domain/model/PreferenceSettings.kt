@@ -17,37 +17,29 @@ data class VoiceChannelSettings(
     val maxParticipants: Int? = null,
 )
 
+/** 웹훅 설정은 웹훅 관리 API로 옮겨졌고 텍스트 채널 설정은 슬로우 모드만 남았다. */
 data class TextChannelSettings(
-    val webhook: WebhookSettings? = null,
+    val slowmodeSeconds: Int? = null,
 )
 
-data class WebhookSettings(
-    val isActive: Boolean? = null,
-    val secretKey: String? = null,
-    val retryCount: Int? = null,
-    val retryIntervalMs: Int? = null,
-)
-
-/**
- * Text-channel webhook settings are replaced as one nested object by the server,
- * so updates require every currently supported webhook field.
- */
+/** 0~21600초, 0이면 슬로우 모드 해제. */
 data class TextChannelSettingsUpdate(
-    val webhook: WebhookSettingsUpdate,
+    val slowmodeSeconds: Int,
 )
 
-data class WebhookSettingsUpdate(
-    val isActive: Boolean,
-    val secretKey: String,
-    val retryCount: Int,
-    val retryIntervalMs: Int,
-)
+enum class NotificationLevel {
+    All,
+    Mentions,
+    None,
 
-/**
- * The deployed preference service represents channel notifications as a Boolean
- * `notification` field. Its OpenAPI document still advertises ALL/MENTIONS/NONE;
- * this on/off type intentionally follows the working server contract.
- */
+    /** 계정·팀 기본 알림 수준을 따른다. */
+    Default,
+}
+
+/** PUT은 전체 교체라 mutedUntil도 함께 보내야 기존 음소거가 유지된다. */
 data class ChannelNotificationSettings(
-    val isEnabled: Boolean,
-)
+    val level: NotificationLevel = NotificationLevel.Default,
+    val mutedUntil: String? = null,
+) {
+    val isEnabled: Boolean get() = level != NotificationLevel.None
+}

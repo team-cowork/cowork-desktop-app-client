@@ -66,14 +66,7 @@ class DefaultPreferenceRepository(
             null
         }
         authRepository.authorized { token ->
-            preferenceApi.updateAccountSettings(
-                accessToken = token,
-                accountId = accountId,
-                request = PreferenceApi.UpdateAccountSettingsRequest(
-                    status = status.toApiValue(),
-                    statusExpiresAt = expiresAt,
-                ),
-            )
+            preferenceApi.updateAccountStatus(token, accountId, status.toApiValue(), expiresAt)
         }
     }
 

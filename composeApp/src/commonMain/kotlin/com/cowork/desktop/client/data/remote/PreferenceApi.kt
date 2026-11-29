@@ -1,12 +1,12 @@
 package com.cowork.desktop.client.data.remote
 
 import com.cowork.desktop.client.domain.model.ChannelNotificationSettings
+import com.cowork.desktop.client.domain.model.NotificationLevel
 import com.cowork.desktop.client.domain.model.ProjectSettings
 import com.cowork.desktop.client.domain.model.TeamSettings
 import com.cowork.desktop.client.domain.model.TextChannelSettings
 import com.cowork.desktop.client.domain.model.TextChannelSettingsUpdate
 import com.cowork.desktop.client.domain.model.VoiceChannelSettings
-import com.cowork.desktop.client.domain.model.WebhookSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
@@ -16,6 +16,9 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 
 class PreferenceApi(
     private val client: HttpClient,
@@ -102,7 +105,7 @@ class PreferenceApi(
         client.get("$baseUrl/preferences/account/$accountId/channels/$channelId/notification") {
             bearerAuth(accessToken)
         }.bodyPayload<NotificationSettingsResponse?>()?.toDomain()
-            ?: ChannelNotificationSettings(isEnabled = true)
+            ?: ChannelNotificationSettings()
 
     suspend fun updateChannelNotificationSettings(
         accessToken: String,
@@ -113,9 +116,9 @@ class PreferenceApi(
         client.put("$baseUrl/preferences/account/$accountId/channels/$channelId/notification") {
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
-            setBody(NotificationSettingsRequest(notification = settings.isEnabled))
+            setBody(NotificationSettingsRequest(settings.level.name.uppercase(), settings.mutedUntil))
         }.bodyPayload<NotificationSettingsResponse?>()?.toDomain()
-            ?: ChannelNotificationSettings(isEnabled = settings.isEnabled)
+            ?: settings
 
     suspend fun updateAccountSettings(
         accessToken: String,
@@ -126,6 +129,22 @@ class PreferenceApi(
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
             setBody(request)
+        }.bodyPayload<AccountSettings?>() ?: AccountSettings()
+
+    /** 전역 Json은 null을 생략하므로, 만료 시각을 지우려면 status_expires_at: null을 직접 넣는다. */
+    suspend fun updateAccountStatus(
+        accessToken: String,
+        accountId: Long,
+        status: String,
+        statusExpiresAt: String?,
+    ): AccountSettings =
+        client.put("$baseUrl/preferences/account/$accountId") {
+            bearerAuth(accessToken)
+            contentType(ContentType.Application.Json)
+            setBody(buildJsonObject {
+                put("status", JsonPrimitive(status))
+                put("status_expires_at", statusExpiresAt?.let(::JsonPrimitive) ?: JsonNull)
+            })
         }.bodyPayload<AccountSettings?>() ?: AccountSettings()
 
     @Serializable
@@ -141,8 +160,6 @@ class PreferenceApi(
 
     @Serializable
     data class UpdateAccountSettingsRequest(
-        val status: String? = null,
-        @SerialName("status_expires_at") val statusExpiresAt: String? = null,
         @SerialName("marketing_email") val marketingEmail: Boolean? = null,
         val theme: String? = null,
         val language: String? = null,
@@ -179,54 +196,29 @@ class PreferenceApi(
 
     @Serializable
     private data class TextChannelSettingsPayload(
-        val webhook: WebhookSettingsPayload? = null,
+        @SerialName("slowmode_seconds") val slowmodeSeconds: Int? = null,
     ) {
-        fun toDomain(): TextChannelSettings = TextChannelSettings(webhook = webhook?.toDomain())
+        fun toDomain(): TextChannelSettings = TextChannelSettings(slowmodeSeconds = slowmodeSeconds)
     }
 
+    /** `notification`은 서버가 `notification_level`에서 파생한 하위 호환 값이라 level이 없을 때만 쓴다. */
     @Serializable
-    private data class WebhookSettingsPayload(
-        @SerialName("is_active") val isActive: Boolean? = null,
-        @SerialName("secret_key") val secretKey: String? = null,
-        @SerialName("retry_count") val retryCount: Int? = null,
-        @SerialName("retry_interval_ms") val retryIntervalMs: Int? = null,
+    private data class NotificationSettingsResponse(
+        val notification: Boolean = true,
+        @SerialName("notification_level") val notificationLevel: String? = null,
+        @SerialName("muted_until") val mutedUntil: String? = null,
     ) {
-        fun toDomain(): WebhookSettings = WebhookSettings(
-            isActive = isActive,
-            secretKey = secretKey,
-            retryCount = retryCount,
-            retryIntervalMs = retryIntervalMs,
+        fun toDomain(): ChannelNotificationSettings = ChannelNotificationSettings(
+            level = NotificationLevel.entries.firstOrNull { it.name.equals(notificationLevel, ignoreCase = true) }
+                ?: if (notification) NotificationLevel.All else NotificationLevel.None,
+            mutedUntil = mutedUntil,
         )
     }
 
     @Serializable
-    private data class TextChannelSettingsUpdatePayload(
-        val webhook: WebhookSettingsUpdatePayload,
-    )
-
-    @Serializable
-    private data class WebhookSettingsUpdatePayload(
-        @SerialName("is_active") val isActive: Boolean,
-        @SerialName("secret_key") val secretKey: String,
-        @SerialName("retry_count") val retryCount: Int,
-        @SerialName("retry_interval_ms") val retryIntervalMs: Int,
-    )
-
-    /**
-     * The deployed service returns Boolean `notification`; the OpenAPI enum
-     * ALL/MENTIONS/NONE is not accepted by its current implementation.
-     */
-    @Serializable
-    private data class NotificationSettingsResponse(
-        val notification: Boolean = true,
-    ) {
-        fun toDomain(): ChannelNotificationSettings =
-            ChannelNotificationSettings(isEnabled = notification)
-    }
-
-    @Serializable
     private data class NotificationSettingsRequest(
-        val notification: Boolean,
+        @SerialName("notification_level") val notificationLevel: String,
+        @SerialName("muted_until") val mutedUntil: String?,
     )
 
     private fun TeamSettings.toPayload(): TeamSettingsPayload = TeamSettingsPayload(
@@ -242,13 +234,6 @@ class PreferenceApi(
         maxParticipants = maxParticipants,
     )
 
-    private fun TextChannelSettingsUpdate.toPayload(): TextChannelSettingsUpdatePayload =
-        TextChannelSettingsUpdatePayload(
-            webhook = WebhookSettingsUpdatePayload(
-                isActive = webhook.isActive,
-                secretKey = webhook.secretKey,
-                retryCount = webhook.retryCount,
-                retryIntervalMs = webhook.retryIntervalMs,
-            ),
-        )
+    private fun TextChannelSettingsUpdate.toPayload(): TextChannelSettingsPayload =
+        TextChannelSettingsPayload(slowmodeSeconds = slowmodeSeconds)
 }

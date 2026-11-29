@@ -51,6 +51,7 @@ import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.Channel
 import com.cowork.desktop.client.domain.model.ChannelMember
 import com.cowork.desktop.client.domain.model.ChannelNotificationSettings
+import com.cowork.desktop.client.domain.model.NotificationLevel
 import com.cowork.desktop.client.domain.model.Project
 import com.cowork.desktop.client.domain.model.Team
 import com.cowork.desktop.client.domain.model.TeamCustomRole
@@ -62,7 +63,6 @@ import com.cowork.desktop.client.domain.model.TeamSummary
 import com.cowork.desktop.client.domain.model.TeamSettings
 import com.cowork.desktop.client.domain.model.TextChannelSettings
 import com.cowork.desktop.client.domain.model.TextChannelSettingsUpdate
-import com.cowork.desktop.client.domain.model.WebhookSettingsUpdate
 import com.cowork.desktop.client.domain.model.ChannelType
 import com.cowork.desktop.client.domain.model.UserProfile
 import com.cowork.desktop.client.util.pickImageBytes
@@ -596,7 +596,7 @@ internal fun ChannelManagementDialog(
     var loadedChannel by remember(channel.id) { mutableStateOf(channel) }
     var members by remember(channel.id) { mutableStateOf<List<ChannelMember>>(emptyList()) }
     var memberProfiles by remember(channel.id) { mutableStateOf(profiles) }
-    var notificationsEnabled by remember(channel.id) { mutableStateOf(true) }
+    var notificationSettings by remember(channel.id) { mutableStateOf(ChannelNotificationSettings()) }
     var notificationsLoaded by remember(channel.id) { mutableStateOf(false) }
     var isUpdatingNotifications by remember(channel.id) { mutableStateOf(false) }
     var textSettings by remember(channel.id) { mutableStateOf(TextChannelSettings()) }
@@ -613,10 +613,10 @@ internal fun ChannelManagementDialog(
             }
             if (accountId != null) {
                 val notificationResult = runCatching {
-                    preferenceRepository.getChannelNotificationSettings(accountId, channel.id).isEnabled
+                    preferenceRepository.getChannelNotificationSettings(accountId, channel.id)
                 }
                 notificationResult.onSuccess {
-                    notificationsEnabled = it
+                    notificationSettings = it
                     notificationsLoaded = true
                 }.onFailure { error = it.userMessage() }
             }
@@ -635,7 +635,7 @@ internal fun ChannelManagementDialog(
             buildList {
                 add("일반")
                 add("멤버")
-                if (channel.type == ChannelType.Text || channel.type == ChannelType.Webhook) add("웹훅 정책")
+                if (channel.type == ChannelType.Text || channel.type == ChannelType.Webhook) add("슬로우 모드")
             }.forEach { tab -> ManagementTabButton(tab, selectedTab == tab) { selectedTab = tab } }
         },
     ) {
@@ -646,22 +646,21 @@ internal fun ChannelManagementDialog(
                 channel = loadedChannel,
                 projects = projects,
                 canManage = canManage,
-                notificationsEnabled = notificationsEnabled,
+                notificationsEnabled = notificationSettings.isEnabled,
                 notificationsEditable = accountId != null && notificationsLoaded && !isUpdatingNotifications,
                 onNotificationsChanged = { enabled ->
-                    val previous = notificationsEnabled
-                    notificationsEnabled = enabled
+                    val previous = notificationSettings
+                    // 기존 on/off 스위치 의미(ALL/NONE)를 유지하고, 음소거 시각은 PUT 전체 교체에서 지워지지 않게 유지한다.
+                    notificationSettings = previous.copy(level = if (enabled) NotificationLevel.All else NotificationLevel.None)
                     val userId = accountId ?: return@ChannelGeneralPanel
                     scope.launch {
                         isUpdatingNotifications = true
                         runCatching {
-                            preferenceRepository.updateChannelNotificationSettings(
-                                userId,
-                                channel.id,
-                                ChannelNotificationSettings(enabled),
-                            )
+                            preferenceRepository.updateChannelNotificationSettings(userId, channel.id, notificationSettings)
+                        }.onSuccess {
+                            notificationSettings = it
                         }.onFailure {
-                            notificationsEnabled = previous
+                            notificationSettings = previous
                             error = it.userMessage()
                         }
                         isUpdatingNotifications = false
@@ -701,7 +700,7 @@ internal fun ChannelManagementDialog(
 
             "멤버" -> ChannelMembersPanel(members = members, profiles = memberProfiles)
 
-            "웹훅 정책" -> TextChannelSettingsPanel(
+            "슬로우 모드" -> TextChannelSettingsPanel(
                 settings = textSettings,
                 canManage = canManage,
                 onSave = { update ->
@@ -722,53 +721,29 @@ private fun TextChannelSettingsPanel(
     canManage: Boolean,
     onSave: (TextChannelSettingsUpdate) -> Unit,
 ) {
-    var isActive by remember(settings) { mutableStateOf(settings.webhook?.isActive ?: true) }
-    var secretKey by remember(settings) { mutableStateOf(settings.webhook?.secretKey.orEmpty()) }
-    var retryCountText by remember(settings) { mutableStateOf((settings.webhook?.retryCount ?: 3).toString()) }
-    var retryIntervalText by remember(settings) { mutableStateOf((settings.webhook?.retryIntervalMs ?: 1000).toString()) }
-    PanelTitle("텍스트 채널 웹훅 정책")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("웹훅 활성화")
-            Text("이 채널에서 외부 웹훅 호출을 허용합니다.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(isActive, { isActive = it }, enabled = canManage)
-    }
-    OutlinedTextField(secretKey, { secretKey = it }, label = { Text("공통 시크릿 키") }, modifier = Modifier.fillMaxWidth(), enabled = canManage)
+    var secondsText by remember(settings) { mutableStateOf((settings.slowmodeSeconds ?: 0).toString()) }
+    val seconds = secondsText.toIntOrNull()?.takeIf { it in 0..21_600 }
+    PanelTitle("슬로우 모드")
+    Text(
+        "사용자별 메시지 전송 간격(초)입니다. 0이면 해제하며 최대 21600초까지 설정할 수 있습니다. 웹훅은 채널의 웹훅 관리 화면에서 설정합니다.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            retryCountText,
-            { retryCountText = it.filter(Char::isDigit) },
-            label = { Text("재시도 횟수") },
-            modifier = Modifier.weight(1f),
-            enabled = canManage,
-        )
-        OutlinedTextField(
-            retryIntervalText,
-            { retryIntervalText = it.filter(Char::isDigit) },
-            label = { Text("재시도 간격(ms)") },
-            modifier = Modifier.weight(1f),
-            enabled = canManage,
-        )
-    }
+    OutlinedTextField(
+        secondsText,
+        { secondsText = it.filter(Char::isDigit) },
+        label = { Text("전송 간격(초)") },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        enabled = canManage,
+    )
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Button(
-            onClick = {
-                onSave(
-                    TextChannelSettingsUpdate(
-                        WebhookSettingsUpdate(
-                            isActive = isActive,
-                            secretKey = secretKey,
-                            retryCount = retryCountText.toIntOrNull() ?: 0,
-                            retryIntervalMs = retryIntervalText.toIntOrNull() ?: 0,
-                        )
-                    )
-                )
-            },
-            enabled = canManage && retryCountText.toIntOrNull() != null && retryIntervalText.toIntOrNull() != null,
-        ) { Text("정책 저장") }
+            onClick = { seconds?.let { onSave(TextChannelSettingsUpdate(it)) } },
+            enabled = canManage && seconds != null,
+        ) { Text("저장") }
     }
 }
 
