@@ -3,7 +3,7 @@ package com.cowork.desktop.client.domain.model
 data class MeetingNote(
     val id: Long,
     val channelId: Long,
-    val templateId: Long,
+    val templateId: Long?,
     val title: String,
     val content: String,
     val createdBy: Long,

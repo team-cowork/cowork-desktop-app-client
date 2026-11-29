@@ -602,9 +602,8 @@ internal fun ChannelManagementDialog(
     var textSettings by remember(channel.id) { mutableStateOf(TextChannelSettings()) }
     var error by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-    var refreshKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(channel.id, refreshKey) {
+    LaunchedEffect(channel.id) {
         isLoading = true
         runCatching {
             loadedChannel = channelRepository.getChannel(channel.id)
@@ -700,25 +699,7 @@ internal fun ChannelManagementDialog(
                 },
             )
 
-            "멤버" -> ChannelMembersPanel(
-                members = members,
-                profiles = memberProfiles,
-                canManage = canManage,
-                onAdd = { userId ->
-                    scope.launch {
-                        runCatching { channelRepository.addMember(channel.id, userId) }
-                            .onSuccess { refreshKey++ }
-                            .onFailure { error = it.userMessage() }
-                    }
-                },
-                onRemove = { memberId ->
-                    scope.launch {
-                        runCatching { channelRepository.removeMember(channel.id, memberId) }
-                            .onSuccess { refreshKey++ }
-                            .onFailure { error = it.userMessage() }
-                    }
-                },
-            )
+            "멤버" -> ChannelMembersPanel(members = members, profiles = memberProfiles)
 
             "웹훅 정책" -> TextChannelSettingsPanel(
                 settings = textSettings,
@@ -859,39 +840,16 @@ private fun ChannelGeneralPanel(
 }
 
 @Composable
-private fun ChannelMembersPanel(
-    members: List<ChannelMember>,
-    profiles: Map<Long, UserProfile>,
-    canManage: Boolean,
-    onAdd: (Long) -> Unit,
-    onRemove: (Long) -> Unit,
-) {
-    var userIdText by remember { mutableStateOf("") }
+private fun ChannelMembersPanel(members: List<ChannelMember>, profiles: Map<Long, UserProfile>) {
     PanelTitle("채널 멤버 ${members.size}명")
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            userIdText,
-            { userIdText = it.filter(Char::isDigit) },
-            label = { Text("사용자 ID") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-            enabled = canManage,
-        )
-        Button(
-            onClick = { userIdText.toLongOrNull()?.let(onAdd); userIdText = "" },
-            enabled = canManage && userIdText.toLongOrNull() != null,
-        ) { Text("추가") }
-    }
+    Text("채널 접근 권한은 팀 역할과 채널 역할 정책으로 정해집니다.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(16.dp))
     members.forEach { member ->
         val profile = profiles[member.userId]
         Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = RoundedCornerShape(10.dp)) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
-                    Text("ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton(onClick = { onRemove(member.id) }, enabled = canManage) { Text("제거") }
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
+                Text("ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
             }
         }
         Spacer(Modifier.height(8.dp))

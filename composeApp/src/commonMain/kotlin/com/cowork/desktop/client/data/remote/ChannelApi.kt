@@ -108,23 +108,10 @@ class ChannelApi(
         }
     }
 
-    suspend fun addMember(accessToken: String, channelId: Long, userId: Long): ChannelMember =
-        client.post("$baseUrl/channels/$channelId/members") {
-            bearerAuth(accessToken)
-            contentType(ContentType.Application.Json)
-            setBody(AddMemberRequest(userId = userId))
-        }.bodyPayload<ChannelMemberResponse>().toDomain()
-
     suspend fun getMembers(accessToken: String, channelId: Long): List<ChannelMember> =
         client.get("$baseUrl/channels/$channelId/members") {
             bearerAuth(accessToken)
-        }.bodyPayload<List<ChannelMemberResponse>>().map(ChannelMemberResponse::toDomain)
-
-    suspend fun removeMember(accessToken: String, channelId: Long, memberId: Long) {
-        client.delete("$baseUrl/channels/$channelId/members/$memberId") {
-            bearerAuth(accessToken)
-        }
-    }
+        }.bodyPayload<List<ChannelAccessUserResponse>>().map(ChannelAccessUserResponse::toDomain)
 
     suspend fun openDirectMessage(accessToken: String, targetUserId: Long): Long =
         client.post("$baseUrl/dms") {
@@ -170,9 +157,10 @@ class ChannelApi(
             contentType(ContentType.Application.Json)
             setBody(
                 UpdateSharedAccountRequest(
-                    accountIdentifier = accountIdentifier.orEmpty(),
+                    // null 필드는 직렬화에서 빠져 서버의 기존 값(과 OAuth 연결 상태)을 유지한다.
+                    accountIdentifier = accountIdentifier,
                     credential = credential,
-                    providerLabel = providerLabel.orEmpty(),
+                    providerLabel = providerLabel,
                 )
             )
         }.bodyPayload<SharedAccountResponse>().toDomain()
@@ -217,9 +205,6 @@ class ChannelApi(
     private data class ReorderChannelsRequest(val orderedChannelIds: List<Long>)
 
     @Serializable
-    private data class AddMemberRequest(val userId: Long)
-
-    @Serializable
     private data class OpenDmRequest(val targetUserId: Long)
 
     @Serializable
@@ -238,22 +223,12 @@ class ChannelApi(
     )
 
     @Serializable
-    data class ChannelMemberResponse(
-        val id: Long,
-        val channelId: Long,
-        val userId: Long,
-        val joinedAt: String? = null,
-    ) {
-        fun toDomain(): ChannelMember = ChannelMember(
-            id = id,
-            channelId = channelId,
-            userId = userId,
-            joinedAt = joinedAt,
-        )
+    internal data class ChannelAccessUserResponse(val channelId: Long, val userId: Long) {
+        fun toDomain(): ChannelMember = ChannelMember(channelId = channelId, userId = userId)
     }
 
     @Serializable
-    private data class ChannelResponse(
+    internal data class ChannelResponse(
         val id: Long,
         val teamId: Long? = null,
         val projectId: Long? = null,
@@ -267,6 +242,9 @@ class ChannelApi(
         val createdBy: Long? = null,
         val createdAt: String? = null,
         val updatedAt: String? = null,
+        val archived: Boolean = false,
+        val archivedAt: String? = null,
+        val archivedBy: Long? = null,
     ) {
         fun toDomain(): Channel = Channel(
             id = id,
@@ -280,6 +258,10 @@ class ChannelApi(
             createdBy = createdBy,
             createdAt = createdAt,
             updatedAt = updatedAt,
+            isDm = type.equals("DM", ignoreCase = true),
+            archived = archived,
+            archivedAt = archivedAt,
+            archivedBy = archivedBy,
         )
     }
 
@@ -327,7 +309,7 @@ private fun toChannelType(type: String, viewType: String): ChannelType = when (v
     "TEXT" -> ChannelType.Text
     else -> when (type.uppercase()) {
         "VOICE" -> ChannelType.Voice
-        "TEXT" -> ChannelType.Text
+        "TEXT", "DM" -> ChannelType.Text
         else -> ChannelType.Unknown
     }
 }
