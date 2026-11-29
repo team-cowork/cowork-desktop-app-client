@@ -485,12 +485,17 @@ class MainStoreFactory(
 
             scope.launch {
                 dispatch(Msg.SetCreatingTeam(true))
+                // 아이콘 업로드 URL은 teamId가 필요하므로 팀을 먼저 만든 뒤 아이콘을 올린다.
                 runCatching {
-                    val iconUrl = if (iconBytes != null && iconContentType != null) {
-                        teamRepository.uploadTeamIcon(iconBytes, iconContentType)
-                    } else null
-                    teamRepository.createTeam(name = name, description = description, iconUrl = iconUrl)
-                }.onSuccess {
+                    teamRepository.createTeam(name = name, description = description)
+                }.onSuccess { team ->
+                    if (iconBytes != null && iconContentType != null) {
+                        runCatching { teamRepository.replaceTeamIcon(team.id, iconBytes, iconContentType) }
+                            .onFailure {
+                                if (it.handleIfSessionExpired()) return@launch
+                                dispatch(Msg.SetError("팀은 만들었지만 아이콘을 올리지 못했습니다."))
+                            }
+                    }
                     dispatch(Msg.ResetCreateTeamForm)
                     loadTeams()
                 }.onFailure {

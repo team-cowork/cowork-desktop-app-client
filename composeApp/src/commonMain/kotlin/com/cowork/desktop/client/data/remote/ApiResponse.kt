@@ -7,6 +7,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 
 @Serializable
 data class ApiResponse<T>(
@@ -38,3 +40,9 @@ internal val responsePayloadJson = Json {
     ignoreUnknownKeys = true
     isLenient = true
 }
+
+internal const val IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
+
+/** 서버가 필수로 요구하는 Idempotency-Key. 사용자 동작 한 번마다 새 UUID를 만든다. */
+@OptIn(ExperimentalUuidApi::class)
+internal fun newIdempotencyKey(): String = Uuid.random().toString()

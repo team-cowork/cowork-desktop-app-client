@@ -7,12 +7,15 @@ import com.cowork.desktop.client.domain.model.TeamInviteDuration
 import com.cowork.desktop.client.domain.model.TeamJoinResult
 import com.cowork.desktop.client.domain.model.TeamMember
 import com.cowork.desktop.client.domain.model.TeamRole
+import com.cowork.desktop.client.domain.model.TeamRoleOperation
+import com.cowork.desktop.client.domain.model.TeamRoleOperationStatus
 import com.cowork.desktop.client.domain.model.TeamRoleUpdate
 import com.cowork.desktop.client.domain.model.TeamSummary
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.header
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -38,16 +41,11 @@ class TeamApi(
             bearerAuth(accessToken)
         }.bodyPayload<TeamResponse>().toDomain()
 
-    suspend fun createTeam(
-        accessToken: String,
-        name: String,
-        description: String?,
-        iconUrl: String?,
-    ): Team =
+    suspend fun createTeam(accessToken: String, name: String, description: String?): Team =
         client.post("$baseUrl/teams") {
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
-            setBody(CreateTeamRequest(name, description, iconUrl))
+            setBody(CreateTeamRequest(name, description))
         }.bodyPayload<TeamResponse>().toDomain()
 
     suspend fun updateTeam(
@@ -102,29 +100,6 @@ class TeamApi(
         }
     }
 
-    suspend fun changeMemberRole(
-        accessToken: String,
-        teamId: Long,
-        targetUserId: Long,
-        role: TeamRole,
-    ) {
-        require(role == TeamRole.Admin || role == TeamRole.Member) {
-            "기본 역할은 ADMIN 또는 MEMBER로만 변경할 수 있습니다."
-        }
-        client.patch("$baseUrl/teams/$teamId/members/$targetUserId/role") {
-            bearerAuth(accessToken)
-            contentType(ContentType.Application.Json)
-            setBody(ChangeRoleRequest(role.toApiValue()))
-        }
-    }
-
-    suspend fun isMember(accessToken: String, teamId: Long, userId: Long): Boolean {
-        val result = client.get("$baseUrl/teams/$teamId/members/$userId/exists") {
-            bearerAuth(accessToken)
-        }.bodyPayload<Map<String, Boolean>>()
-        return result["isMember"] ?: result["exists"] ?: result.values.firstOrNull() ?: false
-    }
-
     suspend fun createInvite(
         accessToken: String,
         teamId: Long,
@@ -166,22 +141,24 @@ class TeamApi(
         colorHex: String,
         priority: Int,
         mentionable: Boolean,
-        permissions: Set<String>,
-    ): TeamCustomRole =
+        permissions: Map<String, Boolean>,
+    ): TeamRoleOperation =
         client.post("$baseUrl/teams/$teamId/roles") {
             bearerAuth(accessToken)
+            header(IDEMPOTENCY_KEY_HEADER, newIdempotencyKey())
             contentType(ContentType.Application.Json)
             setBody(CreateTeamRoleRequest(name, colorHex, priority, mentionable, permissions))
-        }.bodyPayload<TeamRoleResponse>().toDomain()
+        }.bodyPayload<TeamRoleOperationResponse>().toDomain()
 
     suspend fun updateRole(
         accessToken: String,
         teamId: Long,
         roleId: Long,
         update: TeamRoleUpdate,
-    ): TeamCustomRole =
+    ): TeamRoleOperation =
         client.patch("$baseUrl/teams/$teamId/roles/$roleId") {
             bearerAuth(accessToken)
+            header(IDEMPOTENCY_KEY_HEADER, newIdempotencyKey())
             contentType(ContentType.Application.Json)
             setBody(
                 UpdateTeamRoleRequest(
@@ -192,40 +169,50 @@ class TeamApi(
                     permissions = update.permissions,
                 )
             )
-        }.bodyPayload<TeamRoleResponse>().toDomain()
+        }.bodyPayload<TeamRoleOperationResponse>().toDomain()
 
-    suspend fun deleteRole(accessToken: String, teamId: Long, roleId: Long) {
+    suspend fun deleteRole(accessToken: String, teamId: Long, roleId: Long): TeamRoleOperation =
         client.delete("$baseUrl/teams/$teamId/roles/$roleId") {
             bearerAuth(accessToken)
-        }
-    }
+            header(IDEMPOTENCY_KEY_HEADER, newIdempotencyKey())
+        }.bodyPayload<TeamRoleOperationResponse>().toDomain()
 
     suspend fun assignRole(
         accessToken: String,
         teamId: Long,
         targetUserId: Long,
         roleId: Long,
-    ): TeamCustomRole =
+    ): TeamRoleOperation =
         client.put("$baseUrl/teams/$teamId/members/$targetUserId/roles/$roleId") {
             bearerAuth(accessToken)
-        }.bodyPayload<TeamRoleResponse>().toDomain()
+            header(IDEMPOTENCY_KEY_HEADER, newIdempotencyKey())
+        }.bodyPayload<TeamRoleOperationResponse>().toDomain()
 
-    suspend fun revokeRole(accessToken: String, teamId: Long, targetUserId: Long, roleId: Long) {
+    suspend fun revokeRole(accessToken: String, teamId: Long, targetUserId: Long, roleId: Long): TeamRoleOperation =
         client.delete("$baseUrl/teams/$teamId/members/$targetUserId/roles/$roleId") {
             bearerAuth(accessToken)
-        }
-    }
+            header(IDEMPOTENCY_KEY_HEADER, newIdempotencyKey())
+        }.bodyPayload<TeamRoleOperationResponse>().toDomain()
+
+    suspend fun getRoleOperation(accessToken: String, teamId: Long, operationId: String): TeamRoleOperation =
+        client.get("$baseUrl/teams/$teamId/role-operations/$operationId") {
+            bearerAuth(accessToken)
+        }.bodyPayload<TeamRoleOperationResponse>().toDomain()
 
     suspend fun getMemberRoles(accessToken: String, teamId: Long, userId: Long): List<TeamCustomRole> =
         client.get("$baseUrl/teams/$teamId/members/$userId/roles") {
             bearerAuth(accessToken)
         }.bodyPayload<List<TeamRoleResponse>>().map(TeamRoleResponse::toDomain)
 
-    suspend fun generateIconPresignedUrl(accessToken: String, contentType: String): IconPresignedUploadResponse =
+    suspend fun generateIconPresignedUrl(
+        accessToken: String,
+        teamId: Long,
+        contentType: String,
+    ): IconPresignedUploadResponse =
         client.post("$baseUrl/teams/icon/presigned") {
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
-            setBody(IconPresignedUrlRequest(contentType))
+            setBody(IconPresignedUrlRequest(teamId, contentType))
         }.bodyPayload()
 
     suspend fun confirmIconUpload(accessToken: String, objectKey: String): String =
@@ -261,14 +248,10 @@ class TeamApi(
     private data class CreateTeamRequest(
         val name: String,
         val description: String?,
-        val iconUrl: String?,
     )
 
     @Serializable
     private data class InviteMembersRequest(val userIds: List<Long>)
-
-    @Serializable
-    private data class ChangeRoleRequest(val role: String)
 
     @Serializable
     private data class CreateInviteRequest(val duration: String)
@@ -279,7 +262,7 @@ class TeamApi(
         val colorHex: String,
         val priority: Int,
         val mentionable: Boolean,
-        val permissions: Set<String>,
+        val permissions: Map<String, Boolean>,
     )
 
     @Serializable
@@ -288,11 +271,11 @@ class TeamApi(
         val colorHex: String?,
         val priority: Int?,
         val mentionable: Boolean?,
-        val permissions: Set<String>?,
+        val permissions: Map<String, Boolean>?,
     )
 
     @Serializable
-    private data class IconPresignedUrlRequest(val contentType: String)
+    private data class IconPresignedUrlRequest(val teamId: Long, val contentType: String)
 
     @Serializable
     private data class IconConfirmRequest(val objectKey: String)
@@ -344,6 +327,7 @@ class TeamApi(
         val id: Long,
         val userId: Long,
         val role: String,
+        val nickname: String? = null,
         val roles: List<TeamRoleResponse> = emptyList(),
         val joinedAt: String,
     ) {
@@ -351,22 +335,46 @@ class TeamApi(
             id = id,
             userId = userId,
             role = role.toTeamRole(),
+            nickname = nickname,
             roles = roles.map(TeamRoleResponse::toDomain),
             joinedAt = joinedAt,
         )
     }
 
     @Serializable
-    private data class TeamRoleResponse(
+    internal data class TeamRoleOperationResponse(
+        val operationId: String,
+        val status: String,
+        val role: TeamRoleResponse? = null,
+        val errorCode: String? = null,
+        val errorMessage: String? = null,
+    ) {
+        fun toDomain(): TeamRoleOperation = TeamRoleOperation(
+            operationId = operationId,
+            status = when (status.uppercase()) {
+                "PENDING" -> TeamRoleOperationStatus.Pending
+                "PROCESSING" -> TeamRoleOperationStatus.Processing
+                "SUCCEEDED" -> TeamRoleOperationStatus.Succeeded
+                else -> TeamRoleOperationStatus.Failed
+            },
+            role = role?.toDomain(),
+            errorCode = errorCode,
+            errorMessage = errorMessage,
+        )
+    }
+
+    @Serializable
+    internal data class TeamRoleResponse(
         val id: Long,
         val teamId: Long,
         val name: String,
         val colorHex: String,
         val priority: Int,
         val mentionable: Boolean,
-        val permissions: Set<String> = emptySet(),
+        val permissions: Map<String, Boolean> = emptyMap(),
         val createdAt: String? = null,
         val updatedAt: String? = null,
+        val isDefault: Boolean = false,
     ) {
         fun toDomain(): TeamCustomRole = TeamCustomRole(
             id = id,
@@ -376,6 +384,7 @@ class TeamApi(
             priority = priority,
             mentionable = mentionable,
             permissions = permissions,
+            isDefault = isDefault,
             createdAt = createdAt,
             updatedAt = updatedAt,
         )
@@ -408,12 +417,16 @@ class TeamApi(
         val userId: Long,
         val role: String,
         val joinedAt: String,
+        val nicknameFormatEnforced: Boolean = false,
+        val nicknameFormatExample: String? = null,
     ) {
         fun toDomain(): TeamJoinResult = TeamJoinResult(
             teamId = teamId,
             userId = userId,
             role = role.toTeamRole(),
             joinedAt = joinedAt,
+            nicknameFormatEnforced = nicknameFormatEnforced,
+            nicknameFormatExample = nicknameFormatExample,
         )
     }
 
@@ -424,13 +437,6 @@ private fun String.toTeamRole(): TeamRole = when (uppercase()) {
     "ADMIN" -> TeamRole.Admin
     "MEMBER" -> TeamRole.Member
     else -> TeamRole.Unknown
-}
-
-private fun TeamRole.toApiValue(): String = when (this) {
-    TeamRole.Owner -> "OWNER"
-    TeamRole.Admin -> "ADMIN"
-    TeamRole.Member -> "MEMBER"
-    TeamRole.Unknown -> "UNKNOWN"
 }
 
 private fun String.toInviteDuration(): TeamInviteDuration = when (lowercase()) {

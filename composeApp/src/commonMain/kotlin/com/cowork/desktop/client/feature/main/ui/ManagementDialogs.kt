@@ -215,18 +215,10 @@ internal fun TeamManagementDialog(
                     profiles = profiles,
                     roles = roles,
                     canManage = teamSummary.myRole == TeamRole.Owner || teamSummary.myRole == TeamRole.Admin,
-                    canChangeDefaultRole = teamSummary.myRole == TeamRole.Owner,
                     currentUserId = currentUserId,
                     onInvite = { userId ->
                         scope.launch {
                             runCatching { teamRepository.inviteMembers(teamSummary.id, listOf(userId)) }
-                                .onSuccess { refreshKey++ }
-                                .onFailure { error = it.userMessage() }
-                        }
-                    },
-                    onRoleChange = { userId, role ->
-                        scope.launch {
-                            runCatching { teamRepository.changeMemberRole(teamSummary.id, userId, role) }
                                 .onSuccess { refreshKey++ }
                                 .onFailure { error = it.userMessage() }
                         }
@@ -405,10 +397,8 @@ private fun TeamMembersPanel(
     profiles: Map<Long, UserProfile>,
     roles: List<TeamCustomRole>,
     canManage: Boolean,
-    canChangeDefaultRole: Boolean,
     currentUserId: Long?,
     onInvite: (Long) -> Unit,
-    onRoleChange: (Long, TeamRole) -> Unit,
     onAssignCustomRole: (Long, Long, Boolean) -> Unit,
     onRemove: (Long) -> Unit,
     onLeave: () -> Unit,
@@ -436,12 +426,10 @@ private fun TeamMembersPanel(
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
+                        Text(member.nickname ?: profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
                         Text(profile?.email?.ifBlank { "ID ${member.userId}" } ?: "ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
                     }
-                    TeamRoleSelector(member.role, enabled = canChangeDefaultRole && member.userId != currentUserId && member.role != TeamRole.Owner) {
-                        onRoleChange(member.userId, it)
-                    }
+                    Text(member.role.managementLabel(), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { onRemove(member.userId) }, enabled = canManage && member.userId != currentUserId && member.role != TeamRole.Owner) {
                         Text("내보내기", color = MaterialTheme.colorScheme.error)
                     }
@@ -449,7 +437,7 @@ private fun TeamMembersPanel(
                 if (roles.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     Text("커스텀 역할", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    roles.forEach { role ->
+                    roles.filterNot(TeamCustomRole::isDefault).forEach { role ->
                         val assigned = member.roles.any { it.id == role.id }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
@@ -469,22 +457,6 @@ private fun TeamMembersPanel(
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onLeave, enabled = members.firstOrNull { it.userId == currentUserId }?.role != TeamRole.Owner) {
             Text("팀 나가기")
-        }
-    }
-}
-
-@Composable
-private fun TeamRoleSelector(value: TeamRole, enabled: Boolean, onSelected: (TeamRole) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled) { Text(value.managementLabel()) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            listOf(TeamRole.Admin, TeamRole.Member).forEach { role ->
-                DropdownMenuItem(text = { Text(role.managementLabel()) }, onClick = {
-                    expanded = false
-                    onSelected(role)
-                })
-            }
         }
     }
 }
@@ -537,7 +509,7 @@ private fun TeamInvitesPanel(
 private fun TeamRolesPanel(
     roles: List<TeamCustomRole>,
     canManage: Boolean,
-    onCreate: (String, String, Int, Boolean, Set<String>) -> Unit,
+    onCreate: (String, String, Int, Boolean, Map<String, Boolean>) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
@@ -562,7 +534,7 @@ private fun TeamRolesPanel(
     OutlinedTextField(
         permissionsText,
         { permissionsText = it },
-        label = { Text("권한 (쉼표로 구분)") },
+        label = { Text("허용할 권한 키 (쉼표로 구분)") },
         modifier = Modifier.fillMaxWidth(),
         enabled = canManage,
     )
@@ -577,7 +549,7 @@ private fun TeamRolesPanel(
                     color.trim(),
                     priorityText.toIntOrNull() ?: 0,
                     mentionable,
-                    permissionsText.split(',').map(String::trim).filter(String::isNotEmpty).toSet(),
+                    permissionsText.split(',').map(String::trim).filter(String::isNotEmpty).associateWith { true },
                 )
                 name = ""
                 permissionsText = ""
@@ -593,9 +565,13 @@ private fun TeamRolesPanel(
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(role.name, fontWeight = FontWeight.SemiBold)
-                    Text("우선순위 ${role.priority} · 권한 ${role.permissions.size}개", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        (if (role.isDefault) "기본 역할 · " else "") +
+                            "우선순위 ${role.priority} · 허용 권한 ${role.permissions.count { it.value }}개",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                TextButton(onClick = { onDelete(role.id) }, enabled = canManage) { Text("삭제") }
+                TextButton(onClick = { onDelete(role.id) }, enabled = canManage && !role.isDefault) { Text("삭제") }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1000,7 +976,7 @@ private fun TeamInviteDuration.managementLabel(): String = when (this) {
 
 private fun parseRoleColor(value: String): Color = runCatching {
     val normalized = value.removePrefix("#")
-    Color((0xFF000000 or normalized.toLong(16)).toULong())
+    Color(0xFF000000L or normalized.toLong(16))
 }.getOrDefault(Color(0xFF5865F2))
 
 private fun fallbackProfile(userId: Long) = UserProfile(
