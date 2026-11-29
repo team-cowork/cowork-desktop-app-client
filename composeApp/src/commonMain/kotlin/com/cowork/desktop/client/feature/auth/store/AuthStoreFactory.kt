@@ -10,6 +10,7 @@ import com.cowork.desktop.client.feature.auth.OAuthLauncher
 import com.cowork.desktop.client.feature.auth.store.AuthStore.Intent
 import com.cowork.desktop.client.feature.auth.store.AuthStore.Label
 import com.cowork.desktop.client.feature.auth.store.AuthStore.State
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class AuthStoreFactory(
@@ -45,12 +46,15 @@ class AuthStoreFactory(
         }
 
         private fun login() {
+            if (state().isLoading) return
+            dispatch(Msg.SetLoading(true))
             scope.launch {
-                dispatch(Msg.SetLoading(true))
-                val result = runCatching {
-                    val signInUrl = authRepository.getSignInUrl()
-                    val authorizationCode = oAuthLauncher.launch(signInUrl) ?: return@runCatching null
-                    authRepository.exchangeAuthorizationCode(authorizationCode)
+                val result = try {
+                    Result.success(authRepository.signIn(oAuthLauncher))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
                 }
                 val tokens = result.getOrNull()
 
@@ -81,7 +85,7 @@ class AuthStoreFactory(
 
     private fun toLoginErrorMessage(throwable: Throwable): String = when (throwable) {
         is OAuthLaunchException -> throwable.message ?: "OAuth callback 처리에 실패했습니다."
-        else -> "로그인 토큰 교환에 실패했습니다. 서버 /auth/token 구현과 실행 상태를 확인해주세요."
+        else -> "로그인에 실패했습니다. 다시 시도해주세요."
     }
 
     private object AuthReducer : com.arkivanov.mvikotlin.core.store.Reducer<State, Msg> {

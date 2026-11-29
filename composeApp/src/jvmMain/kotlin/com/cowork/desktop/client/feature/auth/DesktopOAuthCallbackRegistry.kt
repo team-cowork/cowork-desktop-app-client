@@ -10,16 +10,17 @@ object DesktopOAuthCallbackRegistry {
     private var pendingCallback: CompletableDeferred<URI>? = null
     private var bufferedCallback: URI? = null
 
+    /** 새 로그인 단계를 시작한다. 이전 시도에서 남은 callback은 state가 달라 쓸 수 없으므로 버린다. */
     fun prepareForCallback(): CompletableDeferred<URI> = synchronized(lock) {
-        val deferred = CompletableDeferred<URI>()
-        val buffered = bufferedCallback
-        if (buffered != null) {
-            bufferedCallback = null
-            deferred.complete(buffered)
-        } else {
-            pendingCallback = deferred
-        }
-        deferred
+        bufferedCallback = null
+        pendingCallback?.cancel()
+        CompletableDeferred<URI>().also { pendingCallback = it }
+    }
+
+    /** 시간 초과·취소·완료 후 대기 중인 callback을 정리한다. */
+    fun cancel(deferred: CompletableDeferred<URI>) = synchronized(lock) {
+        if (pendingCallback === deferred) pendingCallback = null
+        deferred.cancel()
     }
 
     fun acceptLaunchArgs(args: Array<String>) {
