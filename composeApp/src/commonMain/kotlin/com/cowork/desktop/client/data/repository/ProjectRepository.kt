@@ -6,8 +6,8 @@ import com.cowork.desktop.client.domain.model.GithubPullRequest
 import com.cowork.desktop.client.domain.model.GithubPullRequestBoard
 import com.cowork.desktop.client.domain.model.GithubPullRequestFile
 import com.cowork.desktop.client.domain.model.Project
+import com.cowork.desktop.client.domain.model.ProjectGithubRepo
 import com.cowork.desktop.client.domain.model.ProjectMember
-import com.cowork.desktop.client.domain.model.ProjectRole
 
 interface ProjectRepository {
     suspend fun getTeamProjects(teamId: Long): List<Project>
@@ -23,15 +23,13 @@ interface ProjectRepository {
     ): Project
     suspend fun deleteProject(projectId: Long)
     suspend fun getMembers(projectId: Long): List<ProjectMember>
-    suspend fun addMember(projectId: Long, userId: Long, role: ProjectRole): ProjectMember
-    suspend fun removeMember(projectId: Long, memberId: Long)
-    suspend fun updateMemberRole(projectId: Long, memberId: Long, role: ProjectRole): ProjectMember
-    suspend fun linkGithubRepository(projectId: Long, repositoryUrl: String): Project
-    suspend fun unlinkGithubRepository(projectId: Long): Project
-    suspend fun getGithubPullRequests(projectId: Long): GithubPullRequestBoard
-    suspend fun getGithubPullRequest(projectId: Long, prNumber: Int): GithubPullRequest
-    suspend fun getGithubPullRequestFiles(projectId: Long, prNumber: Int): List<GithubPullRequestFile>
-    suspend fun mergeGithubPullRequest(projectId: Long, prNumber: Int): GithubMergeResult
-    suspend fun approveGithubPullRequest(projectId: Long, prNumber: Int): GithubApproveResult
+    suspend fun getGithubRepos(projectId: Long): List<ProjectGithubRepo>
+    suspend fun addGithubRepo(projectId: Long, repositoryUrl: String): ProjectGithubRepo
+    suspend fun removeGithubRepo(projectId: Long, repoId: Long)
+    suspend fun getGithubPullRequests(projectId: Long, repoId: Long): GithubPullRequestBoard
+    suspend fun getGithubPullRequest(projectId: Long, repoId: Long, prNumber: Int): GithubPullRequest
+    suspend fun getGithubPullRequestFiles(projectId: Long, repoId: Long, prNumber: Int): List<GithubPullRequestFile>
+    suspend fun mergeGithubPullRequest(projectId: Long, repoId: Long, prNumber: Int): GithubMergeResult
+    suspend fun approveGithubPullRequest(projectId: Long, repoId: Long, prNumber: Int): GithubApproveResult
     suspend fun reorderProjects(teamId: Long, orderedProjectIds: List<Long>): List<Project>
 }

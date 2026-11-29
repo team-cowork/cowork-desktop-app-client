@@ -7,8 +7,8 @@ import com.cowork.desktop.client.domain.model.GithubPullRequestBoard
 import com.cowork.desktop.client.domain.model.GithubPullRequestFile
 import com.cowork.desktop.client.domain.model.GithubPullRequestSummary
 import com.cowork.desktop.client.domain.model.Project
+import com.cowork.desktop.client.domain.model.ProjectGithubRepo
 import com.cowork.desktop.client.domain.model.ProjectMember
-import com.cowork.desktop.client.domain.model.ProjectRole
 import com.cowork.desktop.client.domain.model.ProjectStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
@@ -17,10 +17,10 @@ import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
-import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -88,60 +88,43 @@ class ProjectApi(
     suspend fun getMembers(accessToken: String, projectId: Long): List<ProjectMember> =
         client.get("$baseUrl/projects/$projectId/members") {
             bearerAuth(accessToken)
-        }.bodyPayload<List<ProjectMemberResponse>>().map(ProjectMemberResponse::toDomain)
+        }.bodyPayload<List<ProjectAccessUserResponse>>().map(ProjectAccessUserResponse::toDomain)
 
-    suspend fun addMember(accessToken: String, projectId: Long, userId: Long, role: ProjectRole): ProjectMember =
-        client.post("$baseUrl/projects/$projectId/members") {
+    suspend fun getGithubRepos(accessToken: String, projectId: Long): List<ProjectGithubRepo> =
+        client.get("$baseUrl/projects/$projectId/github-repos") {
+            bearerAuth(accessToken)
+        }.bodyPayload<List<ProjectGithubRepoResponse>>().map(ProjectGithubRepoResponse::toDomain)
+
+    suspend fun addGithubRepo(accessToken: String, projectId: Long, repositoryUrl: String): ProjectGithubRepo =
+        client.post("$baseUrl/projects/$projectId/github-repos") {
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
-            setBody(AddProjectMemberRequest(userId = userId, role = role.toApiValue()))
-        }.bodyPayload<ProjectMemberResponse>().toDomain()
+            setBody(AddGithubRepoRequest(repositoryUrl))
+        }.bodyPayload<ProjectGithubRepoResponse>().toDomain()
 
-    suspend fun removeMember(accessToken: String, projectId: Long, memberId: Long) {
-        client.delete("$baseUrl/projects/$projectId/members/$memberId") {
+    suspend fun removeGithubRepo(accessToken: String, projectId: Long, repoId: Long) {
+        client.delete("$baseUrl/projects/$projectId/github-repos/$repoId") {
             bearerAuth(accessToken)
         }
     }
 
-    suspend fun updateMemberRole(
-        accessToken: String,
-        projectId: Long,
-        memberId: Long,
-        role: ProjectRole,
-    ): ProjectMember = client.patch("$baseUrl/projects/$projectId/members/$memberId") {
-        bearerAuth(accessToken)
-        contentType(ContentType.Application.Json)
-        setBody(UpdateProjectMemberRoleRequest(role.toApiValue()))
-    }.bodyPayload<ProjectMemberResponse>().toDomain()
-
-    suspend fun linkGithubRepository(accessToken: String, projectId: Long, repositoryUrl: String): Project =
-        client.put("$baseUrl/projects/$projectId/github-repo") {
-            bearerAuth(accessToken)
-            contentType(ContentType.Application.Json)
-            setBody(LinkGithubRepositoryRequest(repositoryUrl))
-        }.bodyPayload<ProjectResponse>().toDomain()
-
-    suspend fun unlinkGithubRepository(accessToken: String, projectId: Long): Project =
-        client.delete("$baseUrl/projects/$projectId/github-repo") {
-            bearerAuth(accessToken)
-        }.bodyPayload<ProjectResponse>().toDomain()
-
-    suspend fun getGithubPullRequests(accessToken: String, projectId: Long): GithubPullRequestBoard =
-        client.get("$baseUrl/projects/$projectId/github/pulls") {
+    suspend fun getGithubPullRequests(accessToken: String, projectId: Long, repoId: Long): GithubPullRequestBoard =
+        client.get(pullsUrl(projectId, repoId)) {
             bearerAuth(accessToken)
         }.bodyPayload<GithubPullRequestBoardResponse>().toDomain()
 
-    suspend fun getGithubPullRequest(accessToken: String, projectId: Long, prNumber: Int): GithubPullRequest =
-        client.get("$baseUrl/projects/$projectId/github/pulls/$prNumber") {
+    suspend fun getGithubPullRequest(accessToken: String, projectId: Long, repoId: Long, prNumber: Int): GithubPullRequest =
+        client.get("${pullsUrl(projectId, repoId)}/$prNumber") {
             bearerAuth(accessToken)
         }.bodyPayload<GithubPullRequestResponse>().toDomain()
 
     suspend fun getGithubPullRequestFiles(
         accessToken: String,
         projectId: Long,
+        repoId: Long,
         prNumber: Int,
     ): List<GithubPullRequestFile> =
-        client.get("$baseUrl/projects/$projectId/github/pulls/$prNumber/files") {
+        client.get("${pullsUrl(projectId, repoId)}/$prNumber/files") {
             bearerAuth(accessToken)
         }.bodyPayload<List<GithubPullRequestFileResponse>>()
             .map(GithubPullRequestFileResponse::toDomain)
@@ -149,16 +132,18 @@ class ProjectApi(
     suspend fun mergeGithubPullRequest(
         accessToken: String,
         projectId: Long,
+        repoId: Long,
         prNumber: Int,
-    ): GithubMergeResult = client.post("$baseUrl/projects/$projectId/github/pulls/$prNumber/merge") {
+    ): GithubMergeResult = client.post("${pullsUrl(projectId, repoId)}/$prNumber/merge") {
         bearerAuth(accessToken)
     }.bodyPayload<GithubMergeResultResponse>().toDomain()
 
     suspend fun approveGithubPullRequest(
         accessToken: String,
         projectId: Long,
+        repoId: Long,
         prNumber: Int,
-    ): GithubApproveResult = client.post("$baseUrl/projects/$projectId/github/pulls/$prNumber/approve") {
+    ): GithubApproveResult = client.post("${pullsUrl(projectId, repoId)}/$prNumber/approve") {
         bearerAuth(accessToken)
     }.bodyPayload<GithubApproveResultResponse>().toDomain()
 
@@ -168,6 +153,8 @@ class ProjectApi(
             contentType(ContentType.Application.Json)
             setBody(ReorderProjectsRequest(orderedProjectIds))
         }.bodyPayload<List<ProjectResponse>>().map(ProjectResponse::toDomain)
+
+    private fun pullsUrl(projectId: Long, repoId: Long) = "$baseUrl/projects/$projectId/github-repos/$repoId/pulls"
 
     private companion object {
         const val PAGE_SIZE = 50
@@ -189,13 +176,7 @@ class ProjectApi(
     private data class CreateProjectRequest(val teamId: Long, val name: String, val description: String?)
 
     @Serializable
-    private data class AddProjectMemberRequest(val userId: Long, val role: String)
-
-    @Serializable
-    private data class UpdateProjectMemberRoleRequest(val role: String)
-
-    @Serializable
-    private data class LinkGithubRepositoryRequest(val githubRepoUrl: String)
+    private data class AddGithubRepoRequest(val githubRepoUrl: String)
 
     @Serializable
     private data class ReorderProjectsRequest(val orderedProjectIds: List<Long>)
@@ -212,7 +193,8 @@ class ProjectApi(
         val createdAt: String? = null,
         val updatedAt: String? = null,
         val memberCount: Long? = null,
-        val githubRepoUrl: String? = null,
+        @SerialName("isPrivate")
+        val isPrivate: Boolean = false,
     ) {
         fun toDomain(): Project = Project(
             id = id,
@@ -225,23 +207,26 @@ class ProjectApi(
             createdAt = createdAt,
             updatedAt = updatedAt,
             memberCount = memberCount,
-            githubRepoUrl = githubRepoUrl,
+            isPrivate = isPrivate,
         )
     }
 
     @Serializable
-    private data class ProjectMemberResponse(
-        val id: Long,
+    internal data class ProjectAccessUserResponse(
         val projectId: Long,
         val userId: Long,
-        val role: String,
+        val write: Boolean,
     ) {
-        fun toDomain(): ProjectMember = ProjectMember(
-            id = id,
-            projectId = projectId,
-            userId = userId,
-            role = role.toProjectRole(),
-        )
+        fun toDomain(): ProjectMember = ProjectMember(projectId = projectId, userId = userId, write = write)
+    }
+
+    @Serializable
+    private data class ProjectGithubRepoResponse(
+        val id: Long,
+        val githubRepoUrl: String,
+        val githubWebhookChannelId: Long? = null,
+    ) {
+        fun toDomain() = ProjectGithubRepo(id, githubRepoUrl, githubWebhookChannelId)
     }
 
     @Serializable
@@ -283,14 +268,14 @@ class ProjectApi(
     }
 
     @Serializable
-    private data class GithubPullRequestResponse(
+    internal data class GithubPullRequestResponse(
         val number: Int,
         val title: String,
         val body: String? = null,
         val author: String,
         val state: String,
         val mergeable: Boolean? = null,
-        val mergeableState: String,
+        val mergeableState: String? = null,
         val reviewDecision: String? = null,
         val headRef: String,
         val baseRef: String,
@@ -323,12 +308,11 @@ class ProjectApi(
     }
 
     @Serializable
-    private data class GithubMergeResultResponse(
-        val alreadyMerged: Boolean,
+    internal data class GithubMergeResultResponse(
         val prUrl: String,
         val prNumber: Int,
     ) {
-        fun toDomain() = GithubMergeResult(alreadyMerged, prUrl, prNumber)
+        fun toDomain() = GithubMergeResult(prUrl, prNumber)
     }
 
     @Serializable
@@ -345,18 +329,4 @@ private fun String.toProjectStatus(): ProjectStatus = when (uppercase()) {
     "ACTIVE" -> ProjectStatus.Active
     "ARCHIVED" -> ProjectStatus.Archived
     else -> ProjectStatus.Unknown
-}
-
-private fun String.toProjectRole(): ProjectRole = when (uppercase()) {
-    "OWNER" -> ProjectRole.Owner
-    "EDITOR" -> ProjectRole.Editor
-    "VIEWER" -> ProjectRole.Viewer
-    else -> ProjectRole.Unknown
-}
-
-private fun ProjectRole.toApiValue(): String = when (this) {
-    ProjectRole.Owner -> "OWNER"
-    ProjectRole.Editor -> "EDITOR"
-    ProjectRole.Viewer -> "VIEWER"
-    ProjectRole.Unknown -> "VIEWER"
 }

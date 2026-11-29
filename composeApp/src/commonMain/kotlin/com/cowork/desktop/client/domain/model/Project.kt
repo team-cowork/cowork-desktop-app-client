@@ -11,7 +11,7 @@ data class Project(
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val memberCount: Long? = null,
-    val githubRepoUrl: String? = null,
+    val isPrivate: Boolean = false,
 )
 
 enum class ProjectStatus {
@@ -20,19 +20,18 @@ enum class ProjectStatus {
     Unknown,
 }
 
+/** 프로젝트를 읽을 수 있는 사용자와 쓰기 권한 여부. 멤버 추가·삭제 API는 서버에서 제거됐다. */
 data class ProjectMember(
-    val id: Long,
     val projectId: Long,
     val userId: Long,
-    val role: ProjectRole,
+    val write: Boolean,
 )
 
-enum class ProjectRole {
-    Owner,
-    Editor,
-    Viewer,
-    Unknown,
-}
+data class ProjectGithubRepo(
+    val id: Long,
+    val githubRepoUrl: String,
+    val githubWebhookChannelId: Long?,
+)
 
 data class GithubPullRequestBoard(
     val draft: List<GithubPullRequestSummary>,
@@ -59,7 +58,7 @@ data class GithubPullRequest(
     val author: String,
     val state: String,
     val mergeable: Boolean?,
-    val mergeableState: String,
+    val mergeableState: String?,
     val reviewDecision: String?,
     val headRef: String,
     val baseRef: String,
@@ -75,7 +74,6 @@ data class GithubPullRequestFile(
 )
 
 data class GithubMergeResult(
-    val alreadyMerged: Boolean,
     val prUrl: String,
     val prNumber: Int,
 )
