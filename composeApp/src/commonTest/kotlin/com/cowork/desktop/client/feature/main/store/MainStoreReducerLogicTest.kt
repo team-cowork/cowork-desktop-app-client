@@ -1,10 +1,13 @@
 package com.cowork.desktop.client.feature.main.store
 
+import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.MeetingNoteTemplate
+import com.cowork.desktop.client.domain.model.MessageType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class MainStoreReducerLogicTest {
 
@@ -48,5 +51,58 @@ class MainStoreReducerLogicTest {
 
         assertNull(state.activeTemplate)
         assertFalse(state.canSubmitNote)
+    }
+
+    private fun message(id: String, clientMessageId: String? = null, threadId: Long? = null, content: String = "안녕") = ChatMessage(
+        id = id,
+        teamId = 1,
+        projectId = null,
+        channelId = 10,
+        authorId = 2,
+        content = content,
+        parentMessageId = null,
+        type = MessageType.Text,
+        fileUrl = null,
+        fileName = null,
+        fileSize = null,
+        createdAt = null,
+        clientMessageId = clientMessageId,
+        threadId = threadId,
+    )
+
+    @Test
+    fun receivedMessageReplacesOptimisticByClientMessageId() {
+        val optimistic = message("optimistic-1", clientMessageId = "optimistic-1")
+        val state = MainStore.State(selectedChannelId = 10, messages = listOf(optimistic))
+
+        val result = state.reduceReceivedMessage(message("m1", clientMessageId = "optimistic-1"))
+
+        assertEquals(listOf("m1"), result.messages.map { it.id })
+    }
+
+    @Test
+    fun receivedMessageIsDeduplicatedById() {
+        val state = MainStore.State(selectedChannelId = 10, messages = listOf(message("m1"), message("m0")))
+
+        val result = state.reduceReceivedMessage(message("m1"))
+
+        assertEquals(listOf("m1", "m0"), result.messages.map { it.id })
+    }
+
+    @Test
+    fun threadMessageIsNotAddedToChannelList() {
+        val state = MainStore.State(selectedChannelId = 10)
+
+        assertTrue(state.reduceReceivedMessage(message("m1", threadId = 7)).messages.isEmpty())
+    }
+
+    @Test
+    fun editedMessageIsMarkedEdited() {
+        val state = MainStore.State(messages = listOf(message("m1")))
+
+        val edited = state.reduceMessageEdited("m1", "수정").messages.single()
+
+        assertEquals("수정", edited.content)
+        assertTrue(edited.isEdited)
     }
 }

@@ -61,6 +61,27 @@ internal fun State.reduceProjectSelection(projectId: Long): State = copy(
     chatDraft = "",
 )
 
+internal fun State.reduceReceivedMessage(message: ChatMessage): State {
+    // 스레드 메시지는 채널 목록에 넣지 않는다. 인라인 답장(parentMessageId)은 채널 메시지다.
+    if (message.channelId != selectedChannelId || message.threadId != null) return this
+    val isPersisted = !message.id.startsWith("optimistic-")
+    val rest = messages.filterNot { existing ->
+        existing.id == message.id || (
+            isPersisted && existing.id.startsWith("optimistic-") &&
+                if (message.clientMessageId != null) {
+                    existing.clientMessageId == message.clientMessageId
+                } else {
+                    existing.authorId == message.authorId && existing.content == message.content
+                }
+            )
+    }
+    return copy(messages = listOf(message) + rest)
+}
+
+internal fun State.reduceMessageEdited(messageId: String, content: String): State = copy(
+    messages = messages.map { if (it.id == messageId) it.copy(content = content, isEdited = true) else it },
+)
+
 class MainStoreFactory(
     private val storeFactory: StoreFactory,
     private val authRepository: AuthRepository,
@@ -743,6 +764,7 @@ class MainStoreFactory(
                 fileName = null,
                 fileSize = null,
                 createdAt = null,
+                clientMessageId = tempId,
             )
             dispatch(Msg.SetChatDraft(""))
             chatSocket.stopTyping(channelId)
@@ -1055,23 +1077,7 @@ class MainStoreFactory(
             is Msg.ReorderProjects -> {
                 copy(projects = projects.moveItem(msg.fromIndex, msg.toIndex))
             }
-            is Msg.PrependMessage -> {
-                if (msg.message.channelId != selectedChannelId || msg.message.parentMessageId != null) this
-                else {
-                    // 소켓으로 실제 메시지가 오면 같은 authorId+content의 옵티미스틱 메시지 제거
-                    val withoutOptimistic = if (!msg.message.id.startsWith("optimistic-")) {
-                        messages.filterNot { optimistic ->
-                            optimistic.id.startsWith("optimistic-") &&
-                                if (msg.message.clientMessageId != null) {
-                                    optimistic.clientMessageId == msg.message.clientMessageId
-                                } else {
-                                    optimistic.authorId == msg.message.authorId && optimistic.content == msg.message.content
-                                }
-                        }
-                    } else messages
-                    copy(messages = listOf(msg.message) + withoutOptimistic)
-                }
-            }
+            is Msg.PrependMessage -> reduceReceivedMessage(msg.message)
             is Msg.RemoveOptimisticMessage -> copy(messages = messages.filterNot { it.id == msg.tempId })
             is Msg.SetMemberProfiles -> copy(memberProfiles = memberProfiles + msg.profiles)
             is Msg.SetChatDraft -> copy(chatDraft = msg.draft)
@@ -1096,9 +1102,7 @@ class MainStoreFactory(
             is Msg.SetSelectedThread -> copy(selectedThreadId = msg.threadId, isThreadListOpen = false)
             is Msg.SetEditingMessage -> copy(editingMessageId = msg.messageId, editingMessageContent = msg.content)
             is Msg.SetEditingContent -> copy(editingMessageContent = msg.content)
-            is Msg.UpdateMessageContent -> copy(
-                messages = messages.map { if (it.id == msg.messageId) it.copy(content = msg.content) else it }
-            )
+            is Msg.UpdateMessageContent -> reduceMessageEdited(msg.messageId, msg.content)
             is Msg.RemoveMessage -> copy(messages = messages.filterNot { it.id == msg.messageId })
             is Msg.SetTyping -> copy(
                 typingUserIds = if (msg.isTyping) typingUserIds + msg.userId else typingUserIds - msg.userId,
