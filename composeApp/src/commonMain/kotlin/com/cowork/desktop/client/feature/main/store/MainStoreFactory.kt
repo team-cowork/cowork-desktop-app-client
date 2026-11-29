@@ -342,6 +342,16 @@ class MainStoreFactory(
                 is ChatSocketEvent.ChannelCreated,
                 is ChatSocketEvent.ChannelUpdated,
                 is ChatSocketEvent.ChannelDeleted -> state().selectedTeamId?.let { loadChannels(it, state().selectedChannelId) }
+                is ChatSocketEvent.ChannelAccessRevoked -> state().selectedTeamId?.let { teamId ->
+                    loadChannels(teamId, state().selectedChannelId?.takeIf { it != event.channelId })
+                }
+                is ChatSocketEvent.TeamAccessRevoked -> loadTeams(silent = true)
+                is ChatSocketEvent.ThreadCreated -> reloadThreadsIfSelected(event.thread.channelId)
+                is ChatSocketEvent.ThreadUpdated -> reloadThreadsIfSelected(event.thread.channelId)
+                is ChatSocketEvent.ThreadRejected -> {
+                    dispatch(Msg.SetError("스레드를 만들지 못했습니다. 시작 메시지를 확인해 주세요."))
+                    reloadThreadsIfSelected(event.channelId)
+                }
                 is ChatSocketEvent.ProjectCreated,
                 is ChatSocketEvent.ProjectUpdated,
                 is ChatSocketEvent.ProjectDeleted -> state().selectedTeamId?.let(::loadProjects)
@@ -436,6 +446,10 @@ class MainStoreFactory(
                     }
                 dispatch(Msg.SetLoadingMessages(false))
             }
+        }
+
+        private fun reloadThreadsIfSelected(channelId: Long) {
+            if (state().selectedChannelId == channelId) loadThreads(channelId)
         }
 
         private fun loadThreads(channelId: Long) {

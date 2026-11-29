@@ -2,6 +2,7 @@ package com.cowork.desktop.client.data.remote
 
 import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.MessageType
+import com.cowork.desktop.client.domain.model.WebhookAuthor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -20,6 +21,23 @@ class ChatSocketCompatibilityTest {
         val message = testMessage()
         socket.dispatch(ChatSocketEvent.MessageReceived(message))
         assertEquals(message, received)
+    }
+
+    @Test
+    fun legacyConnectCallbackIgnoresThreadAndAccessEvents() {
+        val socket = FakeChatSocket()
+        var received: ChatMessage? = null
+        socket.connect("https://example.test", "token") { received = it }
+
+        socket.dispatch(ChatSocketEvent.ThreadCreated(ChatSocketThread(1, 10, "t", "m", false, 20)))
+        socket.dispatch(ChatSocketEvent.ThreadRejected(1, 10, "m"))
+        socket.dispatch(ChatSocketEvent.ChannelAccessRevoked(10))
+        socket.dispatch(ChatSocketEvent.TeamAccessRevoked(1))
+        assertNull(received)
+
+        val webhookMessage = testMessage().copy(authorId = null, webhook = WebhookAuthor(5, "CI 봇", null), threadId = 1)
+        socket.dispatch(ChatSocketEvent.MessageReceived(webhookMessage))
+        assertEquals(webhookMessage, received)
     }
 
     @Test

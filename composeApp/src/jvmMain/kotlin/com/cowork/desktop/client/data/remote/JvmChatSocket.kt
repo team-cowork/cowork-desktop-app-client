@@ -26,8 +26,8 @@ class JvmChatSocket(
     @Volatile private var socket: Socket? = null
     @Volatile private var eventCallback: ((ChatSocketEvent) -> Unit)? = null
     @Volatile private var currentUserId: Long? = null
-    private val joinedChannelIds = ConcurrentHashMap.newKeySet<Long>()
-    private val joinedTeamIds = ConcurrentHashMap.newKeySet<Long>()
+    internal val joinedChannelIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    internal val joinedTeamIds: MutableSet<Long> = ConcurrentHashMap.newKeySet()
 
     override val isConnected: Boolean
         get() = socket?.connected() == true
@@ -123,118 +123,93 @@ class JvmChatSocket(
             emit(target, ChatSocketEvent.ServerError(args.firstOrNull().toErrorMessage("서버가 요청을 거부했습니다.")))
         }
 
-        target.onJson("message") { json ->
-            parseMessage(json)?.let { emit(target, ChatSocketEvent.MessageReceived(it)) }
+        SERVER_EVENTS.forEach { name ->
+            target.onJson(name) { json ->
+                if (socket === target) handleServerEvent(name, json)?.let { emit(target, it) }
+            }
         }
-        target.onJson("message:edited") { json ->
-            val messageId = json.stringOrNull("messageId") ?: return@onJson
-            emit(
-                target,
-                ChatSocketEvent.MessageEdited(
-                    messageId = messageId,
-                    content = json.optString("content"),
-                    editedAt = json.stringOrNull("editedAt"),
-                ),
-            )
-        }
-        target.onJson("message:deleted") { json ->
-            json.stringOrNull("messageId")
-                ?.let { emit(target, ChatSocketEvent.MessageDeleted(it)) }
-        }
-        target.onJson("message:pinned") { json ->
-            val messageId = json.stringOrNull("messageId") ?: return@onJson
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            emit(target, ChatSocketEvent.MessagePinned(messageId, channelId))
-        }
-        target.onJson("message:unpinned") { json ->
-            val messageId = json.stringOrNull("messageId") ?: return@onJson
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            emit(target, ChatSocketEvent.MessageUnpinned(messageId, channelId))
-        }
-        target.onJson("message:reaction:added") { json ->
-            parseReactionEvent(json, added = true)?.let { emit(target, it) }
-        }
-        target.onJson("message:reaction:removed") { json ->
-            parseReactionEvent(json, added = false)?.let { emit(target, it) }
-        }
-        target.onJson("typing") { json ->
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            val userId = json.longOrNull("userId") ?: return@onJson
-            emit(target, ChatSocketEvent.Typing(channelId, userId, json.optBoolean("isTyping")))
-        }
+    }
 
-        target.onJson("channel:created") { json ->
-            parseChannel(json)?.let { emit(target, ChatSocketEvent.ChannelCreated(it)) }
-        }
-        target.onJson("channel:updated") { json ->
-            parseChannel(json)?.let { emit(target, ChatSocketEvent.ChannelUpdated(it)) }
-        }
-        target.onJson("channel:deleted") { json ->
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            val teamId = json.longOrNull("teamId") ?: return@onJson
-            emit(target, ChatSocketEvent.ChannelDeleted(channelId, teamId))
-        }
-
-        target.onJson("project:created") { json ->
-            parseProject(json)?.let { emit(target, ChatSocketEvent.ProjectCreated(it)) }
-        }
-        target.onJson("project:updated") { json ->
-            parseProject(json)?.let { emit(target, ChatSocketEvent.ProjectUpdated(it)) }
-        }
-        target.onJson("project:deleted") { json ->
-            val projectId = json.longOrNull("projectId") ?: return@onJson
-            val teamId = json.longOrNull("teamId") ?: return@onJson
-            emit(target, ChatSocketEvent.ProjectDeleted(projectId, teamId))
-        }
-
-        target.onJson("member:joined") { json ->
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            val userId = json.longOrNull("userId") ?: return@onJson
-            emit(
-                target,
-                ChatSocketEvent.MemberJoined(
-                    channelId = channelId,
-                    teamId = json.longOrNull("teamId"),
-                    userId = userId,
-                    role = json.stringOrNull("role"),
-                ),
+    /** 서버 이벤트를 해석한다. 접근이 회수된 룸은 재연결 때 다시 join하지 않도록 지운다. */
+    internal fun handleServerEvent(name: String, json: JSONObject): ChatSocketEvent? = when (name) {
+        "message" -> parseMessage(json)?.let(ChatSocketEvent::MessageReceived)
+        "message:edited" -> json.stringOrNull("messageId")?.let {
+            ChatSocketEvent.MessageEdited(
+                messageId = it,
+                content = json.optString("content"),
+                editedAt = json.stringOrNull("editedAt"),
             )
         }
-        target.onJson("member:left") { json ->
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            val userId = json.longOrNull("userId") ?: return@onJson
-            emit(
-                target,
-                ChatSocketEvent.MemberLeft(
-                    channelId = channelId,
-                    teamId = json.longOrNull("teamId"),
-                    userId = userId,
-                ),
-            )
+        "message:deleted" -> json.stringOrNull("messageId")?.let(ChatSocketEvent::MessageDeleted)
+        "message:pinned", "message:unpinned" -> {
+            val messageId = json.stringOrNull("messageId")
+            val channelId = json.longOrNull("channelId")
+            when {
+                messageId == null || channelId == null -> null
+                name == "message:pinned" -> ChatSocketEvent.MessagePinned(messageId, channelId)
+                else -> ChatSocketEvent.MessageUnpinned(messageId, channelId)
+            }
         }
-        target.onJson("member:role:updated") { json ->
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            val userId = json.longOrNull("userId") ?: return@onJson
-            emit(
-                target,
-                ChatSocketEvent.MemberRoleUpdated(
-                    channelId = channelId,
-                    teamId = json.longOrNull("teamId"),
-                    userId = userId,
-                    role = json.stringOrNull("role"),
-                ),
-            )
+        "message:reaction:added" -> parseReactionEvent(json, added = true)
+        "message:reaction:removed" -> parseReactionEvent(json, added = false)
+        "typing" -> {
+            val channelId = json.longOrNull("channelId")
+            val userId = json.longOrNull("userId")
+            if (channelId == null || userId == null) null
+            else ChatSocketEvent.Typing(channelId, userId, json.optBoolean("isTyping"))
         }
-        target.onJson("channel:unread:updated") { json ->
-            val channelId = json.longOrNull("channelId") ?: return@onJson
-            emit(
-                target,
-                ChatSocketEvent.ChannelUnreadUpdated(
-                    channelId = channelId,
-                    unreadCount = json.optInt("unreadCount"),
-                ),
-            )
+        "channel:created" -> parseChannel(json)?.let(ChatSocketEvent::ChannelCreated)
+        "channel:updated" -> parseChannel(json)?.let(ChatSocketEvent::ChannelUpdated)
+        "channel:deleted" -> {
+            val channelId = json.longOrNull("channelId")
+            val teamId = json.longOrNull("teamId")
+            if (channelId == null || teamId == null) null else ChatSocketEvent.ChannelDeleted(channelId, teamId)
         }
+        "channel:access:revoked" -> json.longOrNull("channelId")?.let {
+            joinedChannelIds -= it
+            ChatSocketEvent.ChannelAccessRevoked(it)
+        }
+        "team:access:revoked" -> json.longOrNull("teamId")?.let {
+            joinedTeamIds -= it
+            ChatSocketEvent.TeamAccessRevoked(it)
+        }
+        "thread:created" -> parseThread(json)?.let(ChatSocketEvent::ThreadCreated)
+        "thread:updated" -> parseThread(json)?.let(ChatSocketEvent::ThreadUpdated)
+        "thread:rejected" -> {
+            val id = json.longOrNull("id")
+            val channelId = json.longOrNull("channelId")
+            val parentMessageId = json.stringOrNull("parentMessageId")
+            if (id == null || channelId == null || parentMessageId == null) null
+            else ChatSocketEvent.ThreadRejected(id, channelId, parentMessageId)
+        }
+        "project:created" -> parseProject(json)?.let(ChatSocketEvent::ProjectCreated)
+        "project:updated" -> parseProject(json)?.let(ChatSocketEvent::ProjectUpdated)
+        "project:deleted" -> {
+            val projectId = json.longOrNull("projectId")
+            val teamId = json.longOrNull("teamId")
+            if (projectId == null || teamId == null) null else ChatSocketEvent.ProjectDeleted(projectId, teamId)
+        }
+        "member:joined", "member:role:updated" -> {
+            val channelId = json.longOrNull("channelId")
+            val userId = json.longOrNull("userId")
+            val teamId = json.longOrNull("teamId")
+            val role = json.stringOrNull("role")
+            when {
+                channelId == null || userId == null -> null
+                name == "member:joined" -> ChatSocketEvent.MemberJoined(channelId, teamId, userId, role)
+                else -> ChatSocketEvent.MemberRoleUpdated(channelId, teamId, userId, role)
+            }
+        }
+        "member:left" -> {
+            val channelId = json.longOrNull("channelId")
+            val userId = json.longOrNull("userId")
+            if (channelId == null || userId == null) null
+            else ChatSocketEvent.MemberLeft(channelId, json.longOrNull("teamId"), userId)
+        }
+        "channel:unread:updated" -> json.longOrNull("channelId")?.let {
+            ChatSocketEvent.ChannelUnreadUpdated(channelId = it, unreadCount = json.optInt("unreadCount"))
+        }
+        else -> null
     }
 
     private fun parseMessage(json: JSONObject): ChatMessage? = runCatching {
@@ -270,6 +245,7 @@ class JvmChatSocket(
             authorId = json.longOrNull("authorId"),
             content = json.optString("content"),
             parentMessageId = json.stringOrNull("parentMessageId"),
+            threadId = json.longOrNull("threadId"),
             type = json.optString("type").toMessageType(),
             fileUrl = null,
             fileName = json.stringOrNull("fileName") ?: firstAttachment?.name,
@@ -311,6 +287,24 @@ class JvmChatSocket(
             viewType = json.optString("viewType"),
             description = json.stringOrNull("description"),
             isPrivate = json.optBoolean("isPrivate"),
+            projectId = json.longOrNull("projectId"),
+            position = json.optInt("position"),
+            archived = json.optBoolean("archived"),
+        )
+    }
+
+    private fun parseThread(json: JSONObject): ChatSocketThread? {
+        val id = json.longOrNull("id") ?: return null
+        val channelId = json.longOrNull("channelId") ?: return null
+        val parentMessageId = json.stringOrNull("parentMessageId") ?: return null
+        val createdBy = json.longOrNull("createdBy") ?: return null
+        return ChatSocketThread(
+            id = id,
+            channelId = channelId,
+            name = json.optString("name"),
+            parentMessageId = parentMessageId,
+            isArchived = json.optBoolean("isArchived"),
+            createdBy = createdBy,
         )
     }
 
@@ -323,6 +317,8 @@ class JvmChatSocket(
             name = json.optString("name"),
             description = json.stringOrNull("description"),
             status = json.optString("status"),
+            createdBy = json.longOrNull("createdBy"),
+            position = json.optInt("position"),
         )
     }
 
@@ -344,6 +340,15 @@ class JvmChatSocket(
         JSONObject(decoded.toString(Charsets.UTF_8)).opt("sub")?.toString()?.toLongOrNull()
     }.getOrNull()
 }
+
+private val SERVER_EVENTS = listOf(
+    "message", "message:edited", "message:deleted", "message:pinned", "message:unpinned",
+    "message:reaction:added", "message:reaction:removed", "typing",
+    "channel:created", "channel:updated", "channel:deleted", "channel:access:revoked", "team:access:revoked",
+    "thread:created", "thread:updated", "thread:rejected",
+    "project:created", "project:updated", "project:deleted",
+    "member:joined", "member:left", "member:role:updated", "channel:unread:updated",
+)
 
 private fun pinnedOkHttpClient(): OkHttpClient {
     val sslContext = SSLContext.getInstance("TLS").apply {
