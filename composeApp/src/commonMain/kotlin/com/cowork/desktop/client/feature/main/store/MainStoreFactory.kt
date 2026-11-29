@@ -93,6 +93,8 @@ class MainStoreFactory(
 
     private inner class Executor : CoroutineExecutor<Intent, Action, State, Msg, Label>() {
         private var typingStopJob: Job? = null
+        private var socketToken: String? = null
+        private var socketTokenRefreshTried = false
 
         override fun executeAction(action: Action) {
             when (action) {
@@ -182,11 +184,7 @@ class MainStoreFactory(
             scope.launch {
                 val tokens = authRepository.getStoredTokens()
                 if (tokens != null) {
-                    chatSocket.connectWithEvents(
-                        wsBaseUrl = AppConfig.COWORK_CHAT_WS_BASE_URL,
-                        token = tokens.accessToken,
-                        onEvent = { event -> scope.launch { handleSocketEvent(event) } },
-                    )
+                    connectChatSocket(tokens.accessToken)
                     val claims = parseJwtClaims(tokens.accessToken)
                     dispatch(Msg.SetAccountInfo(claims.accountId, claims.email, claims.role))
                     if (claims.accountId != null) {
@@ -296,9 +294,35 @@ class MainStoreFactory(
             }
         }
 
+        private fun connectChatSocket(token: String) {
+            socketToken = token
+            chatSocket.connectWithEvents(
+                wsBaseUrl = AppConfig.COWORK_CHAT_WS_BASE_URL,
+                token = token,
+                onEvent = { event -> scope.launch { handleSocketEvent(event) } },
+            )
+        }
+
+        // Gateway는 handshake 거부 사유를 알려주지 않으므로, 연결 성공 전까지 한 번만 최신 토큰으로 다시 연결한다.
+        private fun reconnectChatSocketWithFreshToken() {
+            val failedToken = socketToken ?: return
+            if (socketTokenRefreshTried) return
+            socketTokenRefreshTried = true
+            scope.launch {
+                val fresh = authRepository.refreshTokens(failedAccessToken = failedToken)?.accessToken
+                if (fresh == null || fresh == failedToken) {
+                    // 네트워크 장애 등으로 갱신하지 못했다면 다음 연결 실패 때 다시 시도한다.
+                    socketTokenRefreshTried = false
+                } else if (socketToken == failedToken) {
+                    connectChatSocket(fresh)
+                }
+            }
+        }
+
         private fun handleSocketEvent(event: ChatSocketEvent) {
             when (event) {
                 ChatSocketEvent.Connected -> {
+                    socketTokenRefreshTried = false
                     state().selectedTeamId?.let(chatSocket::joinTeam)
                     state().selectedChannel
                         ?.takeIf { it.type == ChannelType.Text }
@@ -327,7 +351,7 @@ class MainStoreFactory(
                 is ChatSocketEvent.MemberJoined,
                 is ChatSocketEvent.MemberLeft,
                 is ChatSocketEvent.MemberRoleUpdated -> state().selectedTeamId?.let(::loadMemberProfiles)
-                is ChatSocketEvent.ConnectionError,
+                is ChatSocketEvent.ConnectionError -> reconnectChatSocketWithFreshToken()
                 is ChatSocketEvent.Disconnected,
                 is ChatSocketEvent.ServerError -> Unit
             }
@@ -543,6 +567,7 @@ class MainStoreFactory(
 
         private fun signOut() {
             scope.launch {
+                socketToken = null
                 chatSocket.disconnect()
                 authRepository.signOut()
                 publish(Label.SignedOut)
