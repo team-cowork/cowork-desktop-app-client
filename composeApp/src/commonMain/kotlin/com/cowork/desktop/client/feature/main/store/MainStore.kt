@@ -168,8 +168,8 @@ interface MainStore : Store<Intent, State, Label> {
         val isSystemAdmin: Boolean
             get() = accountSystemRole == "ROLE_ADMIN"
 
-        fun canEditMessage(authorId: Long): Boolean = authorId == accountId || isSystemAdmin
-        fun canDeleteMessage(authorId: Long): Boolean = authorId == accountId || isSystemAdmin
+        fun canEditMessage(authorId: Long?): Boolean = (authorId != null && authorId == accountId) || isSystemAdmin
+        fun canDeleteMessage(authorId: Long?): Boolean = (authorId != null && authorId == accountId) || isSystemAdmin
 
         val selectedTeam: TeamSummary?
             get() = teams.firstOrNull { it.id == selectedTeamId }

@@ -5,6 +5,7 @@ import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.ChatReaction
 import com.cowork.desktop.client.domain.model.MentionedChatMessage
 import com.cowork.desktop.client.domain.model.MessageType
+import com.cowork.desktop.client.domain.model.WebhookAuthor
 import com.cowork.desktop.client.data.network.CoworkPinnedTrustManager
 import io.socket.client.IO
 import io.socket.client.Socket
@@ -243,6 +244,7 @@ class JvmChatSocket(
                 objectKey = attachment.stringOrNull("objectKey"),
                 size = attachment.optLong("size"),
                 mimeType = attachment.optString("mimeType"),
+                spoiler = attachment.optBoolean("spoiler"),
             )
         }
         val reactions = json.arrayOrEmpty("reactions").mapObjects { reaction ->
@@ -264,7 +266,8 @@ class JvmChatSocket(
             teamId = json.longOrNull("teamId"),
             projectId = json.longOrNull("projectId"),
             channelId = json.longOrNull("channelId") ?: return null,
-            authorId = json.longOrNull("authorId") ?: return null,
+            // 웹훅 메시지는 authorId가 null이고 webhook으로 작성자를 알린다.
+            authorId = json.longOrNull("authorId"),
             content = json.optString("content"),
             parentMessageId = json.stringOrNull("parentMessageId"),
             type = json.optString("type").toMessageType(),
@@ -280,6 +283,7 @@ class JvmChatSocket(
             mentions = json.arrayOrEmpty("mentions").mapLongs(),
             mentionedMessage = json.objectOrNull("mentionedMessage")?.toMentionedMessage(),
             updatedAt = json.stringOrNull("updatedAt"),
+            webhook = json.objectOrNull("webhook")?.toWebhookAuthor(),
         )
     }.getOrNull()
 
@@ -417,14 +421,19 @@ private inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T): List<
 
 private fun JSONObject.toMentionedMessage(): MentionedChatMessage? {
     val id = stringOrNull("_id") ?: stringOrNull("id") ?: return null
-    val authorId = longOrNull("authorId") ?: return null
     return MentionedChatMessage(
         id = id,
-        authorId = authorId,
+        authorId = longOrNull("authorId"),
         content = optString("content"),
         type = optString("type").toMessageType(),
         createdAt = stringOrNull("createdAt"),
+        webhook = objectOrNull("webhook")?.toWebhookAuthor(),
     )
+}
+
+private fun JSONObject.toWebhookAuthor(): WebhookAuthor? {
+    val id = longOrNull("id") ?: return null
+    return WebhookAuthor(id = id, name = optString("name"), avatarUrl = stringOrNull("avatarUrl"))
 }
 
 private fun String.toMessageType(): MessageType = when (uppercase()) {

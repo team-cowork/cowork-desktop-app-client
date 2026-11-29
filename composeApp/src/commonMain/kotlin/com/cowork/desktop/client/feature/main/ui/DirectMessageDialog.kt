@@ -131,7 +131,7 @@ internal fun DirectMessageDialog(
                 items(messages.reversed(), key = { it.id }) { message ->
                     Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(10.dp)) {
                         Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text("사용자 ${message.authorId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(authorLabel(message.authorId, message.webhook), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(message.content)
                             message.createdAt?.let { Text(it.take(16), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }

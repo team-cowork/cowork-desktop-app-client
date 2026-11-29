@@ -5,7 +5,7 @@ data class ChatMessage(
     val teamId: Long?,
     val projectId: Long?,
     val channelId: Long,
-    val authorId: Long,
+    val authorId: Long?,
     val content: String,
     val parentMessageId: String?,
     val type: MessageType,
@@ -21,6 +21,7 @@ data class ChatMessage(
     val mentions: List<Long> = emptyList(),
     val mentionedMessage: MentionedChatMessage? = null,
     val updatedAt: String? = null,
+    val webhook: WebhookAuthor? = null,
 )
 
 enum class MessageType {

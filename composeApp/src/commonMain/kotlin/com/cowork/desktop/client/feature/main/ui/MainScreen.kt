@@ -1903,13 +1903,12 @@ private fun ThreadDetailDialog(
                     ) {
                         itemsIndexed(threadMessages, key = { _, m -> m.id }) { index, message ->
                             val showHeader = index == threadMessages.lastIndex ||
-                                threadMessages[index + 1].authorId != message.authorId
-                            val profile = state.memberProfiles[message.authorId]
+                                threadMessages[index + 1].authorKey != message.authorKey
                             MessageRow(
                                 message = message,
                                 showHeader = showHeader,
-                                displayName = profile?.nickname ?: profile?.name ?: "사용자 ${message.authorId}",
-                                avatarUrl = profile?.profileImageUrl,
+                                displayName = authorLabel(message.authorId, message.webhook, state.memberProfiles),
+                                avatarUrl = message.webhook?.avatarUrl ?: message.authorId?.let { state.memberProfiles[it]?.profileImageUrl },
                                 state = state,
                                 component = component,
                             )
@@ -2370,13 +2369,12 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
         ) {
             itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
                 val showHeader = index == state.messages.lastIndex ||
-                    state.messages[index + 1].authorId != message.authorId
-                val profile = state.memberProfiles[message.authorId]
+                    state.messages[index + 1].authorKey != message.authorKey
                 MessageRow(
                     message = message,
                     showHeader = showHeader,
-                    displayName = profile?.nickname ?: profile?.name ?: "사용자 ${message.authorId}",
-                    avatarUrl = profile?.profileImageUrl,
+                    displayName = authorLabel(message.authorId, message.webhook, state.memberProfiles),
+                    avatarUrl = message.webhook?.avatarUrl ?: message.authorId?.let { state.memberProfiles[it]?.profileImageUrl },
                     state = state,
                     component = component,
                 )
@@ -2434,7 +2432,7 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(10.dp)) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(message.content)
-                        Text("사용자 ${message.authorId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(authorLabel(message.authorId, message.webhook), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -2782,7 +2780,7 @@ private fun MessageRow(
     val isEditing = state.editingMessageId == message.id
     val canEdit = !isOptimistic && state.canEditMessage(message.authorId)
     val canDelete = !isOptimistic && state.canDeleteMessage(message.authorId)
-    val canPin = !isOptimistic && (message.authorId == state.accountId || state.isSystemAdmin)
+    val canPin = !isOptimistic && ((message.authorId != null && message.authorId == state.accountId) || state.isSystemAdmin)
     val httpClient = koinInject<HttpClient>()
     val chatRepository = koinInject<ChatRepository>()
     val threadRepository = koinInject<ThreadRepository>()
@@ -2917,7 +2915,7 @@ private fun MessageRow(
                     message.mentionedMessage?.let { quoted ->
                         Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), shape = RoundedCornerShape(6.dp)) {
                             Text(
-                                "사용자 ${quoted.authorId}: ${quoted.content}",
+                                "${authorLabel(quoted.authorId, quoted.webhook)}: ${quoted.content}",
                                 modifier = Modifier.fillMaxWidth().padding(7.dp),
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 2,
@@ -3091,6 +3089,19 @@ private fun MessageRow(
         }
     }
 }
+
+/** 웹훅 메시지는 authorId가 null이므로 웹훅 이름으로, 그 외에는 프로필 이름으로 표시한다. */
+internal fun authorLabel(
+    authorId: Long?,
+    webhook: com.cowork.desktop.client.domain.model.WebhookAuthor?,
+    profiles: Map<Long, com.cowork.desktop.client.domain.model.UserProfile> = emptyMap(),
+): String = webhook?.name
+    ?: authorId?.let { id -> profiles[id]?.let { it.nickname ?: it.name } ?: "사용자 $id" }
+    ?: "알 수 없는 작성자"
+
+// 작성자 묶음 표시용. 웹훅끼리는 authorId가 모두 null이라 webhook id까지 비교한다.
+private val com.cowork.desktop.client.domain.model.ChatMessage.authorKey
+    get() = authorId to webhook?.id
 
 @Composable
 private fun EmptyPaneText(text: String) {
