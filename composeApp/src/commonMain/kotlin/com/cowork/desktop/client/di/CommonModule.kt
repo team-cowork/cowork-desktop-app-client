@@ -2,6 +2,7 @@ package com.cowork.desktop.client.di
 
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import com.cowork.desktop.client.config.AppConfig
+import com.cowork.desktop.client.config.GatewayService
 import com.cowork.desktop.client.data.network.createHttpClient
 import com.cowork.desktop.client.data.network.createHttpEngine
 import com.cowork.desktop.client.data.network.ConnectivityMonitor
@@ -45,17 +46,17 @@ val commonModule = module {
     single { createHttpEngine() }
     single { createHttpClient(get()) }
     single<ConnectivityMonitor> { ConnectivityMonitor(httpClient = get(), healthUrl = "${AppConfig.COWORK_API_BASE_URL}/health") }
-    single { AuthApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { TeamApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { ChannelApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { ChatApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { PreferenceApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { UserApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { ProjectApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { ThreadApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { WebhookApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { MeetingNoteApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
-    single { VoiceApi(client = get(), baseUrl = AppConfig.COWORK_API_BASE_URL) }
+    single { AuthApi(client = get(), baseUrl = GatewayService.Authorization.baseUrl()) }
+    single { TeamApi(client = get(), baseUrl = GatewayService.Team.baseUrl()) }
+    single { ChannelApi(client = get(), baseUrl = GatewayService.Channel.baseUrl()) }
+    single { ChatApi(client = get(), baseUrl = GatewayService.Chat.baseUrl()) }
+    single { PreferenceApi(client = get(), baseUrl = GatewayService.Preference.baseUrl()) }
+    single { UserApi(client = get(), baseUrl = GatewayService.User.baseUrl()) }
+    single { ProjectApi(client = get(), baseUrl = GatewayService.Project.baseUrl()) }
+    single { ThreadApi(client = get(), baseUrl = GatewayService.Channel.baseUrl()) }
+    single { WebhookApi(client = get(), baseUrl = GatewayService.Channel.baseUrl()) }
+    single { MeetingNoteApi(client = get(), baseUrl = GatewayService.Channel.baseUrl()) }
+    single { VoiceApi(client = get(), baseUrl = GatewayService.Voice.baseUrl()) }
     single<AuthRepository> { DefaultAuthRepository(tokenStorage = get(), authApi = get()) }
     single<TeamRepository> { DefaultTeamRepository(authRepository = get(), teamApi = get()) }
     single<ChannelRepository> { DefaultChannelRepository(authRepository = get(), channelApi = get()) }
