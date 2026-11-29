@@ -3,7 +3,6 @@ package com.cowork.desktop.client.data.remote
 import com.cowork.desktop.client.domain.model.UserProfileUpdate
 import com.cowork.desktop.client.domain.model.UserSearchCriteria
 import com.cowork.desktop.client.domain.model.UserStatusUpdate
-import com.cowork.desktop.client.domain.model.UserUpsert
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
@@ -106,29 +105,6 @@ class UserApi(
         }.bodyPayload()
     }
 
-    suspend fun upsertUser(
-        accessToken: String,
-        userId: Long,
-        user: UserUpsert,
-    ): MyProfileResponse =
-        client.put("$baseUrl/users/$userId") {
-            bearerAuth(accessToken)
-            contentType(ContentType.Application.Json)
-            setBody(
-                UpsertUserRequest(
-                    name = user.name,
-                    email = user.email,
-                    sex = user.sex,
-                    major = user.major,
-                    role = user.role,
-                    githubId = user.githubId,
-                    classNumber = user.classNumber,
-                    grade = user.grade,
-                    studentNumberInClass = user.studentNumberInClass,
-                )
-            )
-        }.bodyPayload()
-
     suspend fun putBytesToS3(uploadUrl: String, bytes: ByteArray, contentType: String) {
         client.put(uploadUrl) {
             setBody(ByteArrayContent(bytes, ContentType.parse(contentType)))
@@ -148,12 +124,14 @@ class UserApi(
         val major: String? = null,
         val specialty: String? = null,
         val status: String? = null,
+        @SerialName("custom_status") val customStatus: String? = null,
         val nickname: String? = null,
         val roles: List<String> = emptyList(),
         val description: String? = null,
         @SerialName("status_message") val statusMessage: String? = null,
         @SerialName("status_expires_at") val statusExpiresAt: String? = null,
         @SerialName("profile_image_url") val profileImageUrl: String? = null,
+        @SerialName("banner_color") val bannerColor: String? = null,
     )
 
     @Serializable
@@ -169,19 +147,6 @@ class UserApi(
     data class PresignedUploadResponse(
         @SerialName("upload_url") val uploadUrl: String,
         @SerialName("object_key") val objectKey: String,
-    )
-
-    @Serializable
-    private data class UpsertUserRequest(
-        val name: String,
-        val email: String,
-        val sex: String,
-        val major: String,
-        val role: String,
-        @SerialName("github_id") val githubId: String?,
-        @SerialName("class_number") val classNumber: Int?,
-        val grade: Int?,
-        @SerialName("student_number_in_class") val studentNumberInClass: Int?,
     )
 
     @Serializable
@@ -207,19 +172,18 @@ class UserApi(
         name?.let { put("name", JsonPrimitive(it)) }
         description?.let { put("description", JsonPrimitive(it)) }
         nickname?.let { put("nickname", JsonPrimitive(it)) }
-        when {
-            clearGithubId -> put("github_id", JsonNull)
-            githubId != null -> put("github_id", JsonPrimitive(githubId))
-        }
         roles?.let { values ->
             put("roles", JsonArray(values.map(::JsonPrimitive)))
         }
     }
 
     private fun UserStatusUpdate.toRequestBody(): JsonObject = buildJsonObject {
-        put("status", JsonPrimitive(status))
-        put("message", message?.let(::JsonPrimitive) ?: JsonNull)
-        put("expiresAt", expiresAt?.let(::JsonPrimitive) ?: JsonNull)
+        put("custom_status", JsonPrimitive(customStatus))
+        if (updateMessage) put("message", message?.let(::JsonPrimitive) ?: JsonNull)
+        when {
+            expiresAt != null -> put("expiresAt", JsonPrimitive(expiresAt))
+            clearExpiresAt -> put("expiresAt", JsonNull)
+        }
     }
 
     private companion object {

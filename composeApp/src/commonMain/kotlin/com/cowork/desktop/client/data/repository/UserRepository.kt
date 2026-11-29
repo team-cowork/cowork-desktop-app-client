@@ -6,7 +6,6 @@ import com.cowork.desktop.client.domain.model.UserProfileUpdate
 import com.cowork.desktop.client.domain.model.UserSearchCriteria
 import com.cowork.desktop.client.domain.model.UserSearchPage
 import com.cowork.desktop.client.domain.model.UserStatusUpdate
-import com.cowork.desktop.client.domain.model.UserUpsert
 import io.ktor.client.plugins.ResponseException
 import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.SerialName
@@ -20,7 +19,6 @@ interface UserRepository {
     suspend fun updateMyStatus(update: UserStatusUpdate): UserProfile?
     suspend fun deleteProfileImage()
     suspend fun searchUsers(criteria: UserSearchCriteria = UserSearchCriteria()): UserSearchPage
-    suspend fun upsertUser(userId: Long, user: UserUpsert): UserProfile?
     suspend fun uploadProfileImage(bytes: ByteArray, contentType: String)
 }
 
@@ -69,11 +67,6 @@ class DefaultUserRepository(
                 pageSize = response.pageSize,
                 totalCount = response.totalCount,
             )
-        }
-
-    override suspend fun upsertUser(userId: Long, user: UserUpsert): UserProfile? =
-        authRepository.authorized { token ->
-            userApi.upsertUser(token, userId, user).toDomain()
         }
 
     override suspend fun uploadProfileImage(bytes: ByteArray, contentType: String) {
@@ -130,8 +123,10 @@ private fun UserApi.MyProfileResponse.toDomain(): UserProfile? {
         roles = roles,
         sex = sex,
         status = status,
+        customStatus = customStatus,
         statusMessage = statusMessage,
         statusExpiresAt = statusExpiresAt,
         accountDescription = accountDescription,
+        bannerColor = bannerColor,
     )
 }
