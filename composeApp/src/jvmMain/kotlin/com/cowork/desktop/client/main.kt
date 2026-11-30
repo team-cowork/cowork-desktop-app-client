@@ -2,12 +2,10 @@ package com.cowork.desktop.client
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,21 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowDecoration
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -63,15 +59,12 @@ import com.cowork.desktop.client.feature.auth.OAuthLauncher
 import com.cowork.desktop.client.navigation.DefaultRootComponent
 import io.ktor.client.HttpClient
 import org.koin.core.context.startKoin
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Frame
-import java.awt.MouseInfo
-import java.awt.Point
-import java.awt.Rectangle
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
 
+@OptIn(ExperimentalComposeUiApi::class) // WindowDecoration.Undecorated(resizerThickness)
 fun main(args: Array<String>) {
     DesktopOAuthCallbackRegistry.acceptLaunchArgs(args)
 
@@ -122,7 +115,8 @@ fun main(args: Array<String>) {
             onCloseRequest = closeApp,
             title = "cowork",
             state = windowState,
-            undecorated = !isMacOs,
+            // Windows/Linux는 자체 타이틀바를 쓰고, 가장자리 리사이즈는 Compose 내장 핸들에 맡긴다.
+            decoration = if (isMacOs) WindowDecoration.SystemDefault else WindowDecoration.Undecorated(resizerThickness = ResizeBorder),
             icon = windowIcon,
         ) {
             // LocalWindowInfo가 Window 안에서만 제공되므로 여기서 호출
@@ -145,20 +139,6 @@ fun main(args: Array<String>) {
                 onClose = closeApp,
             ) {
                 App(root)
-            }
-
-            // undecorated 창은 OS 가장자리 리사이즈가 없으므로 직접 처리
-            if (!isMacOs && windowState.placement == WindowPlacement.Floating) {
-                Box(Modifier.fillMaxSize()) {
-                    ResizeHandle(window, Alignment.CenterStart, dx = -1, dy = 0, Cursor.W_RESIZE_CURSOR)
-                    ResizeHandle(window, Alignment.CenterEnd, dx = 1, dy = 0, Cursor.E_RESIZE_CURSOR)
-                    ResizeHandle(window, Alignment.TopCenter, dx = 0, dy = -1, Cursor.N_RESIZE_CURSOR)
-                    ResizeHandle(window, Alignment.BottomCenter, dx = 0, dy = 1, Cursor.S_RESIZE_CURSOR)
-                    ResizeHandle(window, Alignment.TopStart, dx = -1, dy = -1, Cursor.NW_RESIZE_CURSOR)
-                    ResizeHandle(window, Alignment.TopEnd, dx = 1, dy = -1, Cursor.NE_RESIZE_CURSOR)
-                    ResizeHandle(window, Alignment.BottomStart, dx = -1, dy = 1, Cursor.SW_RESIZE_CURSOR)
-                    ResizeHandle(window, Alignment.BottomEnd, dx = 1, dy = 1, Cursor.SE_RESIZE_CURSOR)
-                }
             }
         }
     }
@@ -281,47 +261,3 @@ private fun WindowScope.toggleMaximized() {
 }
 
 private val ResizeBorder = 5.dp
-
-// dx/dy: -1 = 왼쪽/위 가장자리, 1 = 오른쪽/아래 가장자리, 0 = 해당 축 고정
-@Composable
-private fun BoxScope.ResizeHandle(awtWindow: java.awt.Window, alignment: Alignment, dx: Int, dy: Int, cursor: Int) {
-    val sizeModifier = when {
-        dx != 0 && dy != 0 -> Modifier.size(ResizeBorder * 2)
-        dx != 0 -> Modifier.width(ResizeBorder).fillMaxHeight()
-        else -> Modifier.height(ResizeBorder).fillMaxWidth()
-    }
-    Box(
-        modifier = Modifier
-            .align(alignment)
-            .then(sizeModifier)
-            .pointerHoverIcon(PointerIcon(Cursor(cursor)))
-            .pointerInput(awtWindow, dx, dy) {
-                var startPointer = Point()
-                var startBounds = Rectangle()
-                detectDragGestures(
-                    onDragStart = {
-                        startPointer = MouseInfo.getPointerInfo().location
-                        startBounds = awtWindow.bounds
-                    },
-                ) { change, _ ->
-                    change.consume()
-                    // 창이 움직이면 로컬 좌표가 흔들리므로 화면 절대 좌표 기준으로 계산
-                    val pointer = MouseInfo.getPointerInfo()?.location ?: return@detectDragGestures
-                    val min = awtWindow.minimumSize
-                    var x = startBounds.x
-                    var y = startBounds.y
-                    var w = startBounds.width
-                    var h = startBounds.height
-                    if (dx != 0) {
-                        w = (startBounds.width + dx * (pointer.x - startPointer.x)).coerceAtLeast(min.width)
-                        if (dx < 0) x = startBounds.x + startBounds.width - w
-                    }
-                    if (dy != 0) {
-                        h = (startBounds.height + dy * (pointer.y - startPointer.y)).coerceAtLeast(min.height)
-                        if (dy < 0) y = startBounds.y + startBounds.height - h
-                    }
-                    awtWindow.setBounds(x, y, w, h)
-                }
-            },
-    )
-}
