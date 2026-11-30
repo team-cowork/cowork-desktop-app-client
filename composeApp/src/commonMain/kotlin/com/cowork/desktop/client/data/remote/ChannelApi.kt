@@ -157,7 +157,7 @@ class ChannelApi(
             contentType(ContentType.Application.Json)
             setBody(
                 UpdateSharedAccountRequest(
-                    // null 필드는 직렬화에서 빠져 서버의 기존 값(과 OAuth 연결 상태)을 유지한다.
+                    // null 필드는 직렬화에서 빠져 서버의 기존 값(과 OAuth 연결 상태)을 유지하고, 빈 문자열은 값을 지운다.
                     accountIdentifier = accountIdentifier,
                     credential = credential,
                     providerLabel = providerLabel,
@@ -287,10 +287,10 @@ class ChannelApi(
             id = id,
             channelId = channelId,
             provider = provider.toSharedAccountProvider(),
-            providerLabel = providerLabel,
+            providerLabel = providerLabel?.takeIf(String::isNotBlank),
             displayName = displayName,
             loginUrl = loginUrl,
-            accountIdentifier = accountIdentifier,
+            accountIdentifier = accountIdentifier?.takeIf(String::isNotBlank),
             maskedCredential = maskedCredential,
             connectedViaOAuth = connectedViaOAuth,
             createdBy = createdBy,
