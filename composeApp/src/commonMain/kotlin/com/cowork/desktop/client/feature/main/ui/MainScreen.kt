@@ -355,6 +355,9 @@ fun MainScreen(component: MainComponent) {
                 )
             }
 
+            LaunchedEffect(state.revokedChannelId) {
+                if (state.revokedChannelId != null && state.revokedChannelId == directMessageChannelId) directMessageChannelId = null
+            }
             directMessageChannelId?.let { channelId ->
                 DirectMessageDialog(channelId = channelId, onDismiss = { directMessageChannelId = null })
             }
@@ -3001,7 +3004,8 @@ private fun MessageRow(
                 },
                 leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) },
             )
-            if (message.parentMessageId == null && !isOptimistic) {
+            // 서버는 스레드 안의 메시지(threadId)만 PARENT_IN_THREAD로 거절한다. 인라인 답장도 스레드를 시작할 수 있다.
+            if (message.threadId == null && !isOptimistic) {
                 DropdownMenuItem(
                     text = { Text("스레드 시작", style = MaterialTheme.typography.bodySmall) },
                     onClick = {

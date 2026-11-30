@@ -36,6 +36,8 @@ import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.UserProfile
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -75,7 +77,13 @@ internal fun DirectMessageDialog(
     LaunchedEffect(channelId) {
         while (true) {
             delay(3_000)
-            val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
+            val result = runCatching { chatRepository.getMessages(channelId) }
+            // DM 권한이 회수되면 이후 조회는 계속 403이므로 창을 닫아 폴링을 끝낸다.
+            if ((result.exceptionOrNull() as? ClientRequestException)?.response?.status == HttpStatusCode.Forbidden) {
+                onDismiss()
+                break
+            }
+            val loaded = result.getOrNull() ?: continue
             val pending = messages.filter { it.id.startsWith("optimistic-dm-") }.filterNot { optimistic ->
                 loaded.any {
                     it.clientMessageId == optimistic.clientMessageId ||

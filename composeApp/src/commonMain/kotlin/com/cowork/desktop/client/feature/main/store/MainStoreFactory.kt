@@ -61,20 +61,34 @@ internal fun State.reduceProjectSelection(projectId: Long): State = copy(
     chatDraft = "",
 )
 
+/** 팀이 바뀌거나 사라질 때 이전 팀의 채널·메시지·프로젝트 선택을 비운다. */
+internal fun State.clearTeamContent(): State = copy(
+    channels = emptyList(),
+    selectedChannelId = null,
+    messages = emptyList(),
+    threads = emptyList(),
+    projects = emptyList(),
+    selectedProjectId = null,
+    unreadCounts = emptyMap(),
+    typingUserIds = emptySet(),
+    chatDraft = "",
+    error = null,
+)
+
 internal fun State.reduceReceivedMessage(message: ChatMessage): State {
     // 스레드 메시지는 채널 목록에 넣지 않는다. 인라인 답장(parentMessageId)은 채널 메시지다.
     if (message.channelId != selectedChannelId || message.threadId != null) return this
     val isPersisted = !message.id.startsWith("optimistic-")
     val rest = messages.filterNot { existing ->
-        existing.id == message.id || (
-            isPersisted && existing.id.startsWith("optimistic-") &&
-                if (message.clientMessageId != null) {
-                    existing.clientMessageId == message.clientMessageId
-                } else {
-                    existing.authorId == message.authorId && existing.content == message.content
-                }
-            )
+        isPersisted && existing.id.startsWith("optimistic-") &&
+            if (message.clientMessageId != null) {
+                existing.clientMessageId == message.clientMessageId
+            } else {
+                existing.authorId == message.authorId && existing.content == message.content
+            }
     }
+    // 같은 생성 이벤트가 다시 오면(수정 뒤 재전송 등) 현재 본문과 위치를 유지하고 임시 메시지만 정리한다.
+    if (rest.any { it.id == message.id }) return copy(messages = rest)
     return copy(messages = listOf(message) + rest)
 }
 
@@ -363,8 +377,12 @@ class MainStoreFactory(
                 is ChatSocketEvent.ChannelCreated,
                 is ChatSocketEvent.ChannelUpdated,
                 is ChatSocketEvent.ChannelDeleted -> state().selectedTeamId?.let { loadChannels(it, state().selectedChannelId) }
-                is ChatSocketEvent.ChannelAccessRevoked -> state().selectedTeamId?.let { teamId ->
-                    loadChannels(teamId, state().selectedChannelId?.takeIf { it != event.channelId })
+                is ChatSocketEvent.ChannelAccessRevoked -> {
+                    // DM 권한 회수도 같은 이벤트로 온다. 화면이 열린 DM 창을 닫을 수 있게 알린다.
+                    dispatch(Msg.SetRevokedChannel(event.channelId))
+                    state().selectedTeamId?.let { teamId ->
+                        loadChannels(teamId, state().selectedChannelId?.takeIf { it != event.channelId })
+                    }
                 }
                 is ChatSocketEvent.TeamAccessRevoked -> loadTeams(silent = true)
                 is ChatSocketEvent.ThreadCreated -> reloadThreadsIfSelected(event.thread.channelId)
@@ -864,6 +882,7 @@ class MainStoreFactory(
     private sealed interface Msg {
         data class SetTeams(val teams: List<TeamSummary>, val selectedTeamId: Long?) : Msg
         data class SelectTeam(val teamId: Long) : Msg
+        data class SetRevokedChannel(val channelId: Long) : Msg
         data class SelectChannel(val channelId: Long) : Msg
         data class SelectProject(val projectId: Long) : Msg
         data class SetChannels(val channels: List<Channel>, val selectedChannelId: Long? = null) : Msg
@@ -946,24 +965,14 @@ class MainStoreFactory(
 
     private object Reducer : com.arkivanov.mvikotlin.core.store.Reducer<State, Msg> {
         override fun State.reduce(msg: Msg): State = when (msg) {
-            is Msg.SetTeams -> copy(
+            // 마지막 팀의 접근 권한이 회수되면 선택한 채널과 기존 콘텐츠도 함께 비운다.
+            is Msg.SetTeams -> (if (msg.selectedTeamId == null && selectedTeamId != null) clearTeamContent() else this).copy(
                 teams = msg.teams,
                 selectedTeamId = msg.selectedTeamId,
                 error = null,
             )
-            is Msg.SelectTeam -> copy(
-                selectedTeamId = msg.teamId,
-                channels = emptyList(),
-                selectedChannelId = null,
-                messages = emptyList(),
-                threads = emptyList(),
-                projects = emptyList(),
-                selectedProjectId = null,
-                unreadCounts = emptyMap(),
-                typingUserIds = emptySet(),
-                chatDraft = "",
-                error = null,
-            )
+            is Msg.SetRevokedChannel -> copy(revokedChannelId = msg.channelId)
+            is Msg.SelectTeam -> clearTeamContent().copy(selectedTeamId = msg.teamId)
             is Msg.SelectChannel -> copy(
                 selectedChannelId = msg.channelId,
                 selectedProjectId = null,

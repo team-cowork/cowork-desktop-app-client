@@ -90,6 +90,27 @@ class MainStoreReducerLogicTest {
     }
 
     @Test
+    fun replayedCreationEventKeepsEditedContentAndPosition() {
+        val editedA = message("a", content = "수정됨").copy(isEdited = true)
+        val state = MainStore.State(selectedChannelId = 10, messages = listOf(message("b"), editedA))
+
+        val result = state.reduceReceivedMessage(message("a", content = "원본"))
+
+        assertEquals(listOf("b", "a"), result.messages.map { it.id })
+        assertEquals("수정됨", result.messages.last().content)
+    }
+
+    @Test
+    fun clearingTeamContentDropsSelectedChannelAndMessages() {
+        val state = MainStore.State(selectedTeamId = 1, selectedChannelId = 10, messages = listOf(message("m1")))
+
+        val cleared = state.clearTeamContent()
+
+        assertNull(cleared.selectedChannelId)
+        assertTrue(cleared.messages.isEmpty())
+    }
+
+    @Test
     fun threadMessageIsNotAddedToChannelList() {
         val state = MainStore.State(selectedChannelId = 10)
 
