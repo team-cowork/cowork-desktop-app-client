@@ -303,13 +303,18 @@ class MainStoreFactory(
             )
         }
 
-        // Gateway는 handshake 거부 사유를 알려주지 않으므로, 연결 성공 전까지 한 번만 최신 토큰으로 다시 연결한다.
+        // Gateway는 handshake 거부 사유를 알려주지 않는다. 저장된 최신 토큰은 매번 확인하고, 강제 갱신만 연결 성공 전까지 한 번으로 제한한다.
         private fun reconnectChatSocketWithFreshToken() {
             val failedToken = socketToken ?: return
-            if (socketTokenRefreshTried) return
-            socketTokenRefreshTried = true
             scope.launch {
-                val fresh = authRepository.refreshTokens(failedAccessToken = failedToken)?.accessToken
+                val stored = authRepository.getStoredTokens()?.accessToken
+                val fresh = if (stored != null && stored != failedToken) {
+                    stored
+                } else {
+                    if (socketTokenRefreshTried) return@launch
+                    socketTokenRefreshTried = true
+                    authRepository.refreshTokens(failedAccessToken = failedToken)?.accessToken
+                }
                 if (fresh == null || fresh == failedToken) {
                     // 네트워크 장애 등으로 갱신하지 못했다면 다음 연결 실패 때 다시 시도한다.
                     socketTokenRefreshTried = false
