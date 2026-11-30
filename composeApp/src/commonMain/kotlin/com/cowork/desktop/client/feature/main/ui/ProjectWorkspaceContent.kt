@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.repository.ProjectRepository
+import com.cowork.desktop.client.data.repository.TeamRepository
 import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.GithubPullRequest
 import com.cowork.desktop.client.domain.model.GithubPullRequestBoard
@@ -47,6 +48,7 @@ import com.cowork.desktop.client.domain.model.Project
 import com.cowork.desktop.client.domain.model.ProjectGithubRepo
 import com.cowork.desktop.client.domain.model.ProjectMember
 import com.cowork.desktop.client.domain.model.ProjectStatus
+import com.cowork.desktop.client.domain.model.TeamCustomRole
 import com.cowork.desktop.client.domain.model.UserProfile
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -66,11 +68,13 @@ internal fun ColumnScope.ProjectWorkspaceContent(
 ) {
     val projectRepository = koinInject<ProjectRepository>()
     val userRepository = koinInject<UserRepository>()
+    val teamRepository = koinInject<TeamRepository>()
     val scope = rememberCoroutineScope()
     var selectedTab by remember(project.id) { mutableStateOf(ProjectTab.Overview) }
     var loadedProject by remember(project.id) { mutableStateOf(project) }
     var members by remember(project.id) { mutableStateOf<List<ProjectMember>>(emptyList()) }
     var profiles by remember(project.id) { mutableStateOf<Map<Long, UserProfile>>(emptyMap()) }
+    var myTeamRoles by remember(project.id) { mutableStateOf<List<TeamCustomRole>>(emptyList()) }
     var repos by remember(project.id) { mutableStateOf<List<ProjectGithubRepo>>(emptyList()) }
     var reposError by remember(project.id) { mutableStateOf<String?>(null) }
     var selectedRepoId by remember(project.id) { mutableStateOf<Long?>(null) }
@@ -84,7 +88,11 @@ internal fun ColumnScope.ProjectWorkspaceContent(
     var selectedPullRequestFiles by remember(project.id) { mutableStateOf<List<GithubPullRequestFile>>(emptyList()) }
     var isLoadingPullRequest by remember(project.id) { mutableStateOf(false) }
     val canModify = teamCanManage || members.any { it.userId == currentUserId && it.write }
-    val canOwn = teamCanManage
+    // 서버는 저장소 연결을 manage_github, 삭제를 manage_projects 팀 권한으로 검사한다(administrator는 둘 다 허용).
+    fun hasTeamPermission(key: String) =
+        teamCanManage || myTeamRoles.any { it.permissions[key] == true || it.permissions["administrator"] == true }
+    val canManageGithub = hasTeamPermission("manage_github")
+    val canOwn = hasTeamPermission("manage_projects")
 
     LaunchedEffect(project.id, refreshKey) {
         isLoading = true
@@ -92,6 +100,9 @@ internal fun ColumnScope.ProjectWorkspaceContent(
         runCatching {
             loadedProject = projectRepository.getProject(project.id)
             members = projectRepository.getMembers(project.id)
+            myTeamRoles = currentUserId
+                ?.let { runCatching { teamRepository.getMemberRoles(project.teamId, it) }.getOrNull() }
+                .orEmpty()
             profiles = members.associate { member ->
                 member.userId to (userRepository.getUserProfile(member.userId) ?: projectFallbackProfile(member.userId))
             }
@@ -177,7 +188,7 @@ internal fun ColumnScope.ProjectWorkspaceContent(
                     selectedRepoId = selectedRepoId,
                     board = board,
                     reposError = reposError,
-                    canManage = canModify,
+                    canManage = canManageGithub,
                     onSelectRepo = { repoId ->
                         selectedRepoId = repoId
                         refreshKey++
