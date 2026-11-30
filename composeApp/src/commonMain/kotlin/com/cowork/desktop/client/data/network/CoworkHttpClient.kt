@@ -30,7 +30,11 @@ fun createHttpClient(engine: HttpClientEngine): HttpClient = HttpClient(engine) 
         install(Logging) {
             logger = Logger.DEFAULT
             level = LogLevel.HEADERS
-            sanitizeHeader { header -> header.equals(HttpHeaders.Authorization, ignoreCase = true) }
+            // cowork_ws_token 쿠키에 액세스 토큰이 들어가므로 쿠키 헤더도 가린다.
+            sanitizeHeader { header ->
+                listOf(HttpHeaders.Authorization, HttpHeaders.Cookie, HttpHeaders.SetCookie)
+                    .any { header.equals(it, ignoreCase = true) }
+            }
             filter { request -> request.url.parameters["X-Amz-Signature"] == null }
         }
     }
