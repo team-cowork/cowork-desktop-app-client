@@ -8,12 +8,20 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class JvmChatSocketTest {
-    private val handshakes = LinkedBlockingQueue<Pair<String, String?>>()
+    private data class Handshake(val path: String, val query: String, val upgrade: String?, val authorization: String?)
+
+    private val handshakes = LinkedBlockingQueue<Handshake>()
     private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
         createContext("/") { exchange ->
-            handshakes += exchange.requestURI.path to exchange.requestHeaders.getFirst("Authorization")
+            handshakes += Handshake(
+                path = exchange.requestURI.path,
+                query = exchange.requestURI.rawQuery.orEmpty(),
+                upgrade = exchange.requestHeaders.getFirst("Upgrade"),
+                authorization = exchange.requestHeaders.getFirst("Authorization"),
+            )
             // Gateway가 인증 실패 시 하듯 handshake를 거부한다.
             exchange.sendResponseHeaders(401, -1)
             exchange.close()
@@ -30,9 +38,12 @@ class JvmChatSocketTest {
     }
 
     private fun nextAuthorization(): String? {
-        val (path, authorization) = handshakes.poll(10, TimeUnit.SECONDS) ?: error("handshake 요청이 오지 않았습니다")
-        assertEquals("/ws/chat/", path)
-        return authorization
+        val handshake = handshakes.poll(10, TimeUnit.SECONDS) ?: error("handshake 요청이 오지 않았습니다")
+        assertEquals("/ws/chat/", handshake.path)
+        // polling이 아니라 WebSocket Upgrade 요청으로 시작해야 Gateway의 ws:// 라우트를 통과한다.
+        assertEquals("websocket", handshake.upgrade?.lowercase())
+        assertTrue("transport=websocket" in handshake.query)
+        return handshake.authorization
     }
 
     @Test

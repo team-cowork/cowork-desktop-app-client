@@ -8,6 +8,7 @@ import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.data.network.CoworkPinnedTrustManager
 import io.socket.client.IO
 import io.socket.client.Socket
+import io.socket.engineio.client.transports.WebSocket
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -44,6 +45,8 @@ class JvmChatSocket(
         val opts = IO.Options.builder()
             .setForceNew(true)
             .setPath("/ws/chat")
+            // Gateway의 /ws/chat/** 라우트는 ws:// upstream이라 HTTP polling으로 시작하면 연결되지 않는다.
+            .setTransports(arrayOf(WebSocket.NAME))
             .setExtraHeaders(mapOf("Authorization" to listOf("Bearer $token")))
             .build()
             .apply {
