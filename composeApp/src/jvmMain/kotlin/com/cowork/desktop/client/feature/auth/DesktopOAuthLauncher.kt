@@ -27,7 +27,7 @@ class DesktopOAuthLauncher(
         val callbackUri = if (redirectUri.startsWith("${AppConfig.DESKTOP_OAUTH_SCHEME}://")) {
             awaitCustomSchemeCallback(authorizationUrl)
         } else {
-            awaitLoopbackCallback(authorizationUrl)
+            awaitLoopbackCallback(authorizationUrl, expectedState)
         }
         return parseCallback(callbackUri.rawQuery, expectedState)
     }
@@ -42,19 +42,21 @@ class DesktopOAuthLauncher(
         }
     }
 
-    private suspend fun awaitLoopbackCallback(authorizationUrl: String): URI {
+    private suspend fun awaitLoopbackCallback(authorizationUrl: String, expectedState: String): URI {
         val received = CompletableDeferred<URI>()
         val port = URI(redirectUri).port.takeIf { it > 0 } ?: CALLBACK_PORT
         val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
         try {
             server.createContext(AppConfig.DESKTOP_OAUTH_CALLBACK_PATH) { exchange ->
                 val params = parseParams(exchange.requestURI.rawQuery)
-                val html = if (params["code"] != null && params["error"] == null) SUCCESS_HTML else ERROR_HTML
+                // state가 다른 요청(이전 시도, 사전 요청 등)은 응답만 하고 올바른 callback을 계속 기다린다.
+                val matched = params["state"] == expectedState
+                val html = if (matched && params["code"] != null && params["error"] == null) SUCCESS_HTML else ERROR_HTML
                 val bytes = html.toByteArray(Charsets.UTF_8)
                 exchange.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
                 exchange.sendResponseHeaders(200, bytes.size.toLong())
                 exchange.responseBody.use { it.write(bytes) }
-                received.complete(exchange.requestURI)
+                if (matched) received.complete(exchange.requestURI)
             }
             server.executor = null
             server.start()
