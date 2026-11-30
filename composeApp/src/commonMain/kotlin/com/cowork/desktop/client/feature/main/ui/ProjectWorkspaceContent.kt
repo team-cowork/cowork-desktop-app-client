@@ -72,12 +72,15 @@ internal fun ColumnScope.ProjectWorkspaceContent(
     var members by remember(project.id) { mutableStateOf<List<ProjectMember>>(emptyList()) }
     var profiles by remember(project.id) { mutableStateOf<Map<Long, UserProfile>>(emptyMap()) }
     var repos by remember(project.id) { mutableStateOf<List<ProjectGithubRepo>>(emptyList()) }
+    var reposError by remember(project.id) { mutableStateOf<String?>(null) }
     var selectedRepoId by remember(project.id) { mutableStateOf<Long?>(null) }
     var board by remember(project.id) { mutableStateOf<GithubPullRequestBoard?>(null) }
     var isLoading by remember(project.id) { mutableStateOf(true) }
     var error by remember(project.id) { mutableStateOf<String?>(null) }
     var refreshKey by remember(project.id) { mutableStateOf(0) }
     var selectedPullRequest by remember(project.id) { mutableStateOf<GithubPullRequest?>(null) }
+    // 상세 조회 중 다른 저장소를 골라도 승인·머지는 조회한 저장소에 적용되도록 함께 보관한다.
+    var selectedPullRequestRepoId by remember(project.id) { mutableStateOf<Long?>(null) }
     var selectedPullRequestFiles by remember(project.id) { mutableStateOf<List<GithubPullRequestFile>>(emptyList()) }
     var isLoadingPullRequest by remember(project.id) { mutableStateOf(false) }
     val canModify = teamCanManage || members.any { it.userId == currentUserId && it.write }
@@ -92,7 +95,10 @@ internal fun ColumnScope.ProjectWorkspaceContent(
             profiles = members.associate { member ->
                 member.userId to (userRepository.getUserProfile(member.userId) ?: projectFallbackProfile(member.userId))
             }
-            repos = runCatching { projectRepository.getGithubRepos(project.id) }.getOrDefault(emptyList())
+            reposError = null
+            repos = runCatching { projectRepository.getGithubRepos(project.id) }
+                .onFailure { reposError = it.userMessage() }
+                .getOrDefault(emptyList())
             val repoId = selectedRepoId?.takeIf { id -> repos.any { it.id == id } } ?: repos.firstOrNull()?.id
             selectedRepoId = repoId
             board = repoId?.let { runCatching { projectRepository.getGithubPullRequests(project.id, it) }.getOrNull() }
@@ -170,6 +176,7 @@ internal fun ColumnScope.ProjectWorkspaceContent(
                     repos = repos,
                     selectedRepoId = selectedRepoId,
                     board = board,
+                    reposError = reposError,
                     canManage = canModify,
                     onSelectRepo = { repoId ->
                         selectedRepoId = repoId
@@ -202,6 +209,7 @@ internal fun ColumnScope.ProjectWorkspaceContent(
                                 val files = projectRepository.getGithubPullRequestFiles(project.id, repoId, summary.number)
                                 detail to files
                             }.onSuccess { (detail, files) ->
+                                selectedPullRequestRepoId = repoId
                                 selectedPullRequest = detail
                                 selectedPullRequestFiles = files
                             }.onFailure { error = it.userMessage() }
@@ -222,7 +230,7 @@ internal fun ColumnScope.ProjectWorkspaceContent(
         }
     }
 
-    val pullRequestRepoId = selectedRepoId
+    val pullRequestRepoId = selectedPullRequestRepoId
     if (pullRequestRepoId != null) selectedPullRequest?.let { pullRequest ->
         GithubPullRequestDialog(
             pullRequest = pullRequest,
@@ -310,6 +318,7 @@ private fun GithubBoardPanel(
     repos: List<ProjectGithubRepo>,
     selectedRepoId: Long?,
     board: GithubPullRequestBoard?,
+    reposError: String?,
     canManage: Boolean,
     onSelectRepo: (Long) -> Unit,
     onLink: (String) -> Unit,
@@ -346,6 +355,12 @@ private fun GithubBoardPanel(
         }
     }
     Spacer(Modifier.height(18.dp))
+    if (reposError != null) {
+        // 조회 실패를 "연결된 저장소 없음"으로 보이지 않게 따로 안내하고 재시도할 수 있게 한다.
+        Text("연결된 저장소 목록을 불러오지 못했습니다. $reposError", color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onRefresh) { Text("다시 시도") }
+        return
+    }
     if (repos.isEmpty()) {
         Text("저장소를 연결하면 Draft와 리뷰 중 PR을 여기서 확인하고 승인·머지할 수 있습니다.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
