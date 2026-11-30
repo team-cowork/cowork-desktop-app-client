@@ -10,14 +10,18 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * URL 단위 LRU 메모리 캐시. 같은 URL 동시 요청은 하나의 fetch를 공유하고, null/예외 결과는 캐시하지 않는다.
+ * 개수([maxEntries])와 바이트([maxBytes], [sizeOf]로 계산) 중 하나라도 넘으면 오래된 항목부터 버린다.
  */
 class RemoteImageCache<V : Any>(
     private val maxEntries: Int,
+    private val maxBytes: Long = Long.MAX_VALUE,
+    private val sizeOf: (V) -> Long = { 0L },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val mutex = Mutex()
     private val entries = LinkedHashMap<String, V>() // 삽입 순서 = 오래된 순
     private val inFlight = HashMap<String, Deferred<V?>>()
+    private var totalBytes = 0L
 
     init {
         require(maxEntries > 0)
@@ -43,8 +47,11 @@ class RemoteImageCache<V : Any>(
                     mutex.withLock {
                         inFlight.remove(key)
                         if (value != null) {
-                            entries[key] = value
-                            while (entries.size > maxEntries) entries.remove(entries.keys.first())
+                            entries.put(key, value)?.let { totalBytes -= sizeOf(it) }
+                            totalBytes += sizeOf(value)
+                            while (entries.size > maxEntries || totalBytes > maxBytes) {
+                                entries.remove(entries.keys.first())?.let { totalBytes -= sizeOf(it) }
+                            }
                         }
                     }
                     value

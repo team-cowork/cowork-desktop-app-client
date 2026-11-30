@@ -1180,7 +1180,12 @@ private fun ProfileAvatar(
     }
 }
 
-private val remoteImageCache = RemoteImageCache<ImageBitmap>(maxEntries = 256)
+// 디코딩된 RGBA 픽셀 기준 64MiB 상한. 원본 해상도 이미지가 쌓여도 메모리가 개수에 비례해 커지지 않게 한다.
+private val remoteImageCache = RemoteImageCache<ImageBitmap>(
+    maxEntries = 256,
+    maxBytes = 64L * 1024 * 1024,
+    sizeOf = { it.width.toLong() * it.height * 4 },
+)
 
 @Composable
 private fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {

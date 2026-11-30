@@ -40,6 +40,20 @@ class RemoteImageCacheTest {
     }
 
     @Test
+    fun evictsOldestEntriesWhenByteBudgetExceeded() = runBlocking {
+        val cache = RemoteImageCache<String>(maxEntries = 10, maxBytes = 10, sizeOf = { it.length.toLong() })
+        val fetch: suspend (String) -> String? = { it }
+
+        cache.get("aaaa", fetch)
+        cache.get("bbbb", fetch)
+        cache.get("cccc", fetch) // 12바이트 → 가장 오래된 aaaa 제거
+
+        assertNull(cache.peek("aaaa"))
+        assertEquals("bbbb", cache.peek("bbbb"))
+        assertEquals("cccc", cache.peek("cccc"))
+    }
+
+    @Test
     fun concurrentRequestsShareOneFetch() = runBlocking {
         val cache = RemoteImageCache<String>(maxEntries = 4)
         val calls = AtomicInteger()
