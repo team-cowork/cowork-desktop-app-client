@@ -70,6 +70,6 @@ class DefaultWebhookRepositoryTest {
 
         val error = assertFailsWith<WebhookCooldownException> { repository(engine).changeSecurityMode(9, 5, isSecure = false) }
         assertEquals(12L, error.retryAfterSeconds)
-        assertEquals("웹훅 보안 모드는 변경 후 30초가 지나야 다시 변경할 수 있습니다.", error.message)
+        assertEquals("웹훅 보안 모드는 12초 뒤에 다시 바꿀 수 있습니다.", error.message)
     }
 }

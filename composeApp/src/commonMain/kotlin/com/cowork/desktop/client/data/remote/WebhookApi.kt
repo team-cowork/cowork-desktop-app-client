@@ -139,7 +139,9 @@ class WebhookApi(
     }
 }
 
+/** 서버 안내문은 고정 규칙(30초)이라 남은 초가 있으면 그 값을 우선 안내한다. */
 class WebhookCooldownException(val retryAfterSeconds: Long?, serverMessage: String?) : Exception(
-    serverMessage ?: retryAfterSeconds?.let { "웹훅 보안 모드는 ${it}초 뒤에 다시 바꿀 수 있습니다." }
+    retryAfterSeconds?.let { "웹훅 보안 모드는 ${it}초 뒤에 다시 바꿀 수 있습니다." }
+        ?: serverMessage
         ?: "웹훅 보안 모드는 잠시 뒤에 다시 바꿀 수 있습니다.",
 )
