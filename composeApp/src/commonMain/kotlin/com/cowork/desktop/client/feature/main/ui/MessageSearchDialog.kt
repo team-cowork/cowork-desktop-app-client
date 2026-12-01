@@ -440,7 +440,7 @@ private fun SearchResultCard(item: ChatMessageSearchItem) {
                     fontFamily = FontFamily.Monospace,
                 )
                 Text(
-                    text = "작성자 ${item.authorId}",
+                    text = authorLabel(item.authorId, item.webhook),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontFamily = FontFamily.Monospace,

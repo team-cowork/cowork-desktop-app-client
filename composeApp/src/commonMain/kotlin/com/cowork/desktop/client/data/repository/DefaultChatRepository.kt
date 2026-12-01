@@ -18,11 +18,10 @@ class DefaultChatRepository(
     override suspend fun getMessages(
         channelId: Long,
         before: String?,
-        limit: Int,
-        parentMessageId: String?,
+        threadId: Long?,
     ): List<ChatMessage> =
         authorized { accessToken ->
-            chatApi.getMessages(accessToken, channelId, before, limit, parentMessageId)
+            chatApi.getMessages(accessToken, channelId, before = before, threadId = threadId)
         }
 
     override suspend fun sendMessage(
@@ -33,6 +32,7 @@ class DefaultChatRepository(
         attachments: List<ChatAttachment>,
         parentMessageId: String?,
         clientMessageId: String?,
+        threadId: Long?,
     ) =
         authorized { accessToken ->
             chatApi.sendMessage(
@@ -44,6 +44,7 @@ class DefaultChatRepository(
                 attachments = attachments,
                 parentMessageId = parentMessageId,
                 clientMessageId = clientMessageId,
+                threadId = threadId,
             )
         }
 

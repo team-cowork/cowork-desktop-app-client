@@ -46,9 +46,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 
-private const val MESSAGE_FETCH_PAGE_SIZE = 100
-private const val ROOT_MESSAGE_PAGE_SIZE = 50
-private const val MAX_ROOT_MESSAGE_PAGES = 5
 
 internal fun <T> List<T>.moveItem(fromIndex: Int, toIndex: Int): List<T> {
     if (fromIndex !in indices || toIndex !in indices || fromIndex == toIndex) return this
@@ -62,6 +59,41 @@ internal fun State.reduceProjectSelection(projectId: Long): State = copy(
     selectedChannelId = null,
     selectedProjectId = projectId,
     chatDraft = "",
+)
+
+/** 팀이 바뀌거나 사라질 때 이전 팀의 채널·메시지·프로젝트 선택을 비운다. */
+internal fun State.clearTeamContent(): State = copy(
+    channels = emptyList(),
+    selectedChannelId = null,
+    messages = emptyList(),
+    threads = emptyList(),
+    projects = emptyList(),
+    selectedProjectId = null,
+    unreadCounts = emptyMap(),
+    typingUserIds = emptySet(),
+    chatDraft = "",
+    error = null,
+)
+
+internal fun State.reduceReceivedMessage(message: ChatMessage): State {
+    // 스레드 메시지는 채널 목록에 넣지 않는다. 인라인 답장(parentMessageId)은 채널 메시지다.
+    if (message.channelId != selectedChannelId || message.threadId != null) return this
+    val isPersisted = !message.id.startsWith("optimistic-")
+    val rest = messages.filterNot { existing ->
+        isPersisted && existing.id.startsWith("optimistic-") &&
+            if (message.clientMessageId != null) {
+                existing.clientMessageId == message.clientMessageId
+            } else {
+                existing.authorId == message.authorId && existing.content == message.content
+            }
+    }
+    // 같은 생성 이벤트가 다시 오면(수정 뒤 재전송 등) 현재 본문과 위치를 유지하고 임시 메시지만 정리한다.
+    if (rest.any { it.id == message.id }) return copy(messages = rest)
+    return copy(messages = listOf(message) + rest)
+}
+
+internal fun State.reduceMessageEdited(messageId: String, content: String): State = copy(
+    messages = messages.map { if (it.id == messageId) it.copy(content = content, isEdited = true) else it },
 )
 
 class MainStoreFactory(
@@ -350,6 +382,20 @@ class MainStoreFactory(
                 is ChatSocketEvent.ChannelCreated,
                 is ChatSocketEvent.ChannelUpdated,
                 is ChatSocketEvent.ChannelDeleted -> state().selectedTeamId?.let { loadChannels(it, state().selectedChannelId) }
+                is ChatSocketEvent.ChannelAccessRevoked -> {
+                    // DM 권한 회수도 같은 이벤트로 온다. 화면이 열린 DM 창을 닫을 수 있게 알린다.
+                    dispatch(Msg.SetRevokedChannel(event.channelId))
+                    state().selectedTeamId?.let { teamId ->
+                        loadChannels(teamId, state().selectedChannelId?.takeIf { it != event.channelId })
+                    }
+                }
+                is ChatSocketEvent.TeamAccessRevoked -> loadTeams(silent = true)
+                is ChatSocketEvent.ThreadCreated -> reloadThreadsIfSelected(event.thread.channelId)
+                is ChatSocketEvent.ThreadUpdated -> reloadThreadsIfSelected(event.thread.channelId)
+                is ChatSocketEvent.ThreadRejected -> {
+                    dispatch(Msg.SetError("스레드를 만들지 못했습니다. 시작 메시지를 확인해 주세요."))
+                    reloadThreadsIfSelected(event.channelId)
+                }
                 is ChatSocketEvent.ProjectCreated,
                 is ChatSocketEvent.ProjectUpdated,
                 is ChatSocketEvent.ProjectDeleted -> state().selectedTeamId?.let(::loadProjects)
@@ -433,23 +479,8 @@ class MainStoreFactory(
         private fun loadMessages(channelId: Long) {
             scope.launch {
                 dispatch(Msg.SetLoadingMessages(true))
-                val result = runCatching {
-                    val roots = mutableListOf<ChatMessage>()
-                    var before: String? = null
-                    var pageCount = 0
-                    while (roots.size < ROOT_MESSAGE_PAGE_SIZE && pageCount < MAX_ROOT_MESSAGE_PAGES) {
-                        val page = chatRepository.getMessages(
-                            channelId = channelId,
-                            before = before,
-                            limit = MESSAGE_FETCH_PAGE_SIZE,
-                        )
-                        roots += page.filter { it.parentMessageId == null }
-                        if (page.size < MESSAGE_FETCH_PAGE_SIZE) break
-                        before = page.lastOrNull()?.id ?: break
-                        pageCount++
-                    }
-                    roots.take(ROOT_MESSAGE_PAGE_SIZE)
-                }
+                // threadId 없이 조회하면 서버가 스레드 메시지를 빼고 준다. 인라인 답장(parentMessageId)은 채널 메시지다.
+                val result = runCatching { chatRepository.getMessages(channelId = channelId) }
                 if (state().selectedChannelId != channelId) return@launch
                 result
                     .onSuccess { messages -> dispatch(Msg.SetMessages(messages)) }
@@ -459,6 +490,10 @@ class MainStoreFactory(
                     }
                 dispatch(Msg.SetLoadingMessages(false))
             }
+        }
+
+        private fun reloadThreadsIfSelected(channelId: Long) {
+            if (state().selectedChannelId == channelId) loadThreads(channelId)
         }
 
         private fun loadThreads(channelId: Long) {
@@ -752,6 +787,7 @@ class MainStoreFactory(
                 fileName = null,
                 fileSize = null,
                 createdAt = null,
+                clientMessageId = tempId,
             )
             dispatch(Msg.SetChatDraft(""))
             chatSocket.stopTyping(channelId)
@@ -851,6 +887,7 @@ class MainStoreFactory(
     private sealed interface Msg {
         data class SetTeams(val teams: List<TeamSummary>, val selectedTeamId: Long?) : Msg
         data class SelectTeam(val teamId: Long) : Msg
+        data class SetRevokedChannel(val channelId: Long) : Msg
         data class SelectChannel(val channelId: Long) : Msg
         data class SelectProject(val projectId: Long) : Msg
         data class SetChannels(val channels: List<Channel>, val selectedChannelId: Long? = null) : Msg
@@ -933,24 +970,14 @@ class MainStoreFactory(
 
     private object Reducer : com.arkivanov.mvikotlin.core.store.Reducer<State, Msg> {
         override fun State.reduce(msg: Msg): State = when (msg) {
-            is Msg.SetTeams -> copy(
+            // 마지막 팀의 접근 권한이 회수되면 선택한 채널과 기존 콘텐츠도 함께 비운다.
+            is Msg.SetTeams -> (if (msg.selectedTeamId == null && selectedTeamId != null) clearTeamContent() else this).copy(
                 teams = msg.teams,
                 selectedTeamId = msg.selectedTeamId,
                 error = null,
             )
-            is Msg.SelectTeam -> copy(
-                selectedTeamId = msg.teamId,
-                channels = emptyList(),
-                selectedChannelId = null,
-                messages = emptyList(),
-                threads = emptyList(),
-                projects = emptyList(),
-                selectedProjectId = null,
-                unreadCounts = emptyMap(),
-                typingUserIds = emptySet(),
-                chatDraft = "",
-                error = null,
-            )
+            is Msg.SetRevokedChannel -> copy(revokedChannelId = msg.channelId)
+            is Msg.SelectTeam -> clearTeamContent().copy(selectedTeamId = msg.teamId)
             is Msg.SelectChannel -> copy(
                 selectedChannelId = msg.channelId,
                 selectedProjectId = null,
@@ -1064,23 +1091,7 @@ class MainStoreFactory(
             is Msg.ReorderProjects -> {
                 copy(projects = projects.moveItem(msg.fromIndex, msg.toIndex))
             }
-            is Msg.PrependMessage -> {
-                if (msg.message.channelId != selectedChannelId || msg.message.parentMessageId != null) this
-                else {
-                    // 소켓으로 실제 메시지가 오면 같은 authorId+content의 옵티미스틱 메시지 제거
-                    val withoutOptimistic = if (!msg.message.id.startsWith("optimistic-")) {
-                        messages.filterNot { optimistic ->
-                            optimistic.id.startsWith("optimistic-") &&
-                                if (msg.message.clientMessageId != null) {
-                                    optimistic.clientMessageId == msg.message.clientMessageId
-                                } else {
-                                    optimistic.authorId == msg.message.authorId && optimistic.content == msg.message.content
-                                }
-                        }
-                    } else messages
-                    copy(messages = listOf(msg.message) + withoutOptimistic)
-                }
-            }
+            is Msg.PrependMessage -> reduceReceivedMessage(msg.message)
             is Msg.RemoveOptimisticMessage -> copy(messages = messages.filterNot { it.id == msg.tempId })
             is Msg.SetMemberProfiles -> copy(memberProfiles = memberProfiles + msg.profiles)
             is Msg.SetChatDraft -> copy(chatDraft = msg.draft)
@@ -1105,9 +1116,7 @@ class MainStoreFactory(
             is Msg.SetSelectedThread -> copy(selectedThreadId = msg.threadId, isThreadListOpen = false)
             is Msg.SetEditingMessage -> copy(editingMessageId = msg.messageId, editingMessageContent = msg.content)
             is Msg.SetEditingContent -> copy(editingMessageContent = msg.content)
-            is Msg.UpdateMessageContent -> copy(
-                messages = messages.map { if (it.id == msg.messageId) it.copy(content = msg.content) else it }
-            )
+            is Msg.UpdateMessageContent -> reduceMessageEdited(msg.messageId, msg.content)
             is Msg.RemoveMessage -> copy(messages = messages.filterNot { it.id == msg.messageId })
             is Msg.SetTyping -> copy(
                 typingUserIds = if (msg.isTyping) typingUserIds + msg.userId else typingUserIds - msg.userId,

@@ -70,6 +70,16 @@ sealed interface ChatSocketEvent {
     data class ChannelUpdated(val channel: ChatSocketChannel) : ChatSocketEvent
     data class ChannelDeleted(val channelId: Long, val teamId: Long) : ChatSocketEvent
 
+    data class ThreadCreated(val thread: ChatSocketThread) : ChatSocketEvent
+    data class ThreadUpdated(val thread: ChatSocketThread) : ChatSocketEvent
+
+    /** 시작 메시지 검증에서 거부된 스레드. 만든 사용자에게만 온다. */
+    data class ThreadRejected(val threadId: Long, val channelId: Long, val parentMessageId: String) : ChatSocketEvent
+
+    /** 서버가 채널/팀 룸에서 내보냈다. 다시 join하지 않는다. */
+    data class ChannelAccessRevoked(val channelId: Long) : ChatSocketEvent
+    data class TeamAccessRevoked(val teamId: Long) : ChatSocketEvent
+
     data class ProjectCreated(val project: ChatSocketProject) : ChatSocketEvent
     data class ProjectUpdated(val project: ChatSocketProject) : ChatSocketEvent
     data class ProjectDeleted(val projectId: Long, val teamId: Long) : ChatSocketEvent
@@ -108,6 +118,18 @@ data class ChatSocketChannel(
     val viewType: String,
     val description: String?,
     val isPrivate: Boolean,
+    val projectId: Long?,
+    val position: Int,
+    val archived: Boolean,
+)
+
+data class ChatSocketThread(
+    val id: Long,
+    val channelId: Long,
+    val name: String,
+    val parentMessageId: String,
+    val isArchived: Boolean,
+    val createdBy: Long,
 )
 
 data class ChatSocketProject(
@@ -116,4 +138,6 @@ data class ChatSocketProject(
     val name: String,
     val description: String?,
     val status: String,
+    val createdBy: Long?,
+    val position: Int,
 )
