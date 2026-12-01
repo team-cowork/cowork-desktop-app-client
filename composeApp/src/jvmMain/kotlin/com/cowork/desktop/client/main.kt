@@ -2,9 +2,11 @@ package com.cowork.desktop.client
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,16 +14,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowDecoration
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -30,9 +35,12 @@ import com.cowork.desktop.client.icon_macos
 import com.cowork.desktop.client.icon_windows
 import org.jetbrains.compose.resources.painterResource
 import com.arkivanov.decompose.DefaultComponentContext
+import com.arkivanov.decompose.extensions.compose.lifecycle.LifecycleController
+import com.arkivanov.essenty.lifecycle.destroy
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import com.cowork.desktop.client.data.local.LayoutPreferenceStorage
+import com.cowork.desktop.client.data.network.ConnectivityMonitor
 import com.cowork.desktop.client.data.remote.ChatSocket
 import com.cowork.desktop.client.data.repository.AuthRepository
 import com.cowork.desktop.client.data.repository.ChannelRepository
@@ -49,12 +57,14 @@ import com.cowork.desktop.client.di.jvmModule
 import com.cowork.desktop.client.feature.auth.DesktopOAuthCallbackRegistry
 import com.cowork.desktop.client.feature.auth.OAuthLauncher
 import com.cowork.desktop.client.navigation.DefaultRootComponent
+import io.ktor.client.HttpClient
 import org.koin.core.context.startKoin
 import java.awt.Dimension
 import java.awt.Frame
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
 
+@OptIn(ExperimentalComposeUiApi::class) // WindowDecoration.Undecorated(resizerThickness)
 fun main(args: Array<String>) {
     DesktopOAuthCallbackRegistry.acceptLaunchArgs(args)
 
@@ -93,13 +103,25 @@ fun main(args: Array<String>) {
         val windowIcon = if (isMacOs) painterResource(Res.drawable.icon_macos)
                          else painterResource(Res.drawable.icon_windows)
 
+        // doOnDestroy(소켓 해제·scope 취소)가 실행되도록 lifecycle을 먼저 파괴한 뒤 종료
+        val closeApp = {
+            lifecycle.destroy()
+            koin.get<ConnectivityMonitor>().close()
+            koin.get<HttpClient>().close()
+            exitApplication()
+        }
+
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = closeApp,
             title = "cowork",
             state = windowState,
-            undecorated = !isMacOs,
+            // Windows/Linux는 자체 타이틀바를 쓰고, 가장자리 리사이즈는 Compose 내장 핸들에 맡긴다.
+            decoration = if (isMacOs) WindowDecoration.SystemDefault else WindowDecoration.Undecorated(resizerThickness = ResizeBorder),
             icon = windowIcon,
         ) {
+            // LocalWindowInfo가 Window 안에서만 제공되므로 여기서 호출
+            LifecycleController(lifecycle, windowState)
+
             LaunchedEffect(Unit) {
                 DesktopOAuthCallbackRegistry.installOpenUriHandler()
                 window.minimumSize = Dimension(1180, 680)
@@ -114,7 +136,7 @@ fun main(args: Array<String>) {
 
             AppWindowChrome(
                 isMacOs = isMacOs,
-                onClose = ::exitApplication,
+                onClose = closeApp,
             ) {
                 App(root)
             }
@@ -165,6 +187,17 @@ private fun WindowScope.AppTitleBar(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                // 버튼과 겹치지 않게 남은 영역만 드래그 대상으로 지정
+                WindowDraggableArea(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .pointerInput(isMacOs) {
+                            detectTapGestures(onDoubleTap = { if (!isMacOs) toggleMaximized() })
+                        },
+                ) {
+                    Box(Modifier.fillMaxSize())
+                }
                 if (!isMacOs) {
                     WindowControlButton(
                         label = "−",
@@ -175,11 +208,8 @@ private fun WindowScope.AppTitleBar(
                     WindowControlButton(
                         label = "□",
                         height = titleBarHeight,
-                    ) {
-                        val frame = window as? Frame ?: return@WindowControlButton
-                        val isMaximized = frame.extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH
-                        frame.extendedState = if (isMaximized) Frame.NORMAL else Frame.MAXIMIZED_BOTH
-                    }
+                        onClick = { toggleMaximized() },
+                    )
                     WindowControlButton(
                         label = "×",
                         height = titleBarHeight,
@@ -223,3 +253,11 @@ private fun WindowControlButton(
         )
     }
 }
+
+private fun WindowScope.toggleMaximized() {
+    val frame = window as? Frame ?: return
+    val isMaximized = frame.extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH
+    frame.extendedState = if (isMaximized) Frame.NORMAL else Frame.MAXIMIZED_BOTH
+}
+
+private val ResizeBorder = 5.dp

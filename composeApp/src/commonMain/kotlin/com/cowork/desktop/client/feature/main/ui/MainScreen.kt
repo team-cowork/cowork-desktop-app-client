@@ -146,6 +146,7 @@ import com.cowork.desktop.client.domain.model.UserProfileUpdate
 import com.cowork.desktop.client.domain.model.UserStatusUpdate
 import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.ui.theme.CoworkTheme
+import com.cowork.desktop.client.util.RemoteImageCache
 import com.cowork.desktop.client.util.decodeImageBitmap
 import com.cowork.desktop.client.util.horizontalResizeCursor
 import com.cowork.desktop.client.util.pickImageBytes
@@ -651,111 +652,118 @@ private fun ChannelPane(
                 }
             }
 
-            if (state.error != null) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = state.error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            if (state.selectedTeamId != null) {
-                Spacer(modifier = Modifier.height(24.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (state.error != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "채널",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
+                        text = state.error,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
                     )
-                    TextButton(onClick = onCreateChannelClick) {
-                        Text("+")
-                    }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-            }
+                if (state.selectedTeamId != null) {
+                    Spacer(modifier = Modifier.height(24.dp))
 
-            when {
-                state.selectedTeamId == null -> EmptyPaneText("왼쪽 + 버튼으로 팀을 생성하세요.")
-                state.isLoadingChannels -> Box(
-                    modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                }
-                state.channels.isEmpty() -> EmptyPaneText("아직 채널이 없습니다.")
-                else -> DraggableItemList(
-                    items = state.channels,
-                    key = { it.id },
-                    onReorder = onReorderChannels,
-                ) { channel, isDragging ->
-                    Column {
-                        ChannelRow(
-                            channel = channel,
-                            isSelected = channel.id == state.selectedChannelId && !isDragging,
-                            canManage = state.selectedTeam?.myRole?.isAtLeastAdmin() == true || channel.createdBy == state.accountId,
-                            onClick = { onChannelClick(channel.id) },
-                            onManage = { onManageChannel(channel.id) },
-                            unreadCount = state.unreadCounts[channel.id] ?: 0,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "채널",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
                         )
-                        if (channel.id == state.selectedChannelId && channel.type == ChannelType.Text) {
-                            state.threads.filter { !it.isArchived }.forEach { thread ->
-                                ThreadSidebarRow(
-                                    thread = thread,
-                                    isSelected = thread.id == state.selectedThreadId,
-                                    onClick = { onThreadClick(thread.id) },
-                                )
+                        TextButton(onClick = onCreateChannelClick) {
+                            Text("+")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                when {
+                    state.selectedTeamId == null -> EmptyPaneText("왼쪽 + 버튼으로 팀을 생성하세요.")
+                    state.isLoadingChannels -> Box(
+                        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+                    }
+                    state.channels.isEmpty() -> EmptyPaneText("아직 채널이 없습니다.")
+                    else -> DraggableItemList(
+                        items = state.channels,
+                        key = { it.id },
+                        onReorder = onReorderChannels,
+                    ) { channel, isDragging ->
+                        Column {
+                            ChannelRow(
+                                channel = channel,
+                                isSelected = channel.id == state.selectedChannelId && !isDragging,
+                                canManage = state.selectedTeam?.myRole?.isAtLeastAdmin() == true || channel.createdBy == state.accountId,
+                                onClick = { onChannelClick(channel.id) },
+                                onManage = { onManageChannel(channel.id) },
+                                unreadCount = state.unreadCounts[channel.id] ?: 0,
+                            )
+                            if (channel.id == state.selectedChannelId && channel.type == ChannelType.Text) {
+                                state.threads.filter { !it.isArchived }.forEach { thread ->
+                                    ThreadSidebarRow(
+                                        thread = thread,
+                                        isSelected = thread.id == state.selectedThreadId,
+                                        onClick = { onThreadClick(thread.id) },
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (state.selectedTeamId != null) {
-                Spacer(modifier = Modifier.height(20.dp))
+                if (state.selectedTeamId != null) {
+                    Spacer(modifier = Modifier.height(20.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "프로젝트",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    TextButton(onClick = onCreateProjectClick) {
-                        Text("+")
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                when {
-                    state.isLoadingProjects -> CircularProgressIndicator(
-                        modifier = Modifier.size(24.dp).padding(top = 4.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    state.projects.isEmpty() -> EmptyPaneText("아직 프로젝트가 없습니다.")
-                    else -> DraggableItemList(
-                        items = state.projects,
-                        key = { it.id },
-                        onReorder = onReorderProjects,
-                    ) { project, isDragging ->
-                        ProjectRow(
-                            project = project,
-                            isSelected = project.id == state.selectedProjectId && !isDragging,
-                            teamRole = state.selectedTeam?.myRole ?: TeamRole.Unknown,
-                            onClick = { onProjectClick(project.id) },
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "프로젝트",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Bold,
                         )
+                        TextButton(onClick = onCreateProjectClick) {
+                            Text("+")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    when {
+                        state.isLoadingProjects -> CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp).padding(top = 4.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        state.projects.isEmpty() -> EmptyPaneText("아직 프로젝트가 없습니다.")
+                        else -> DraggableItemList(
+                            items = state.projects,
+                            key = { it.id },
+                            onReorder = onReorderProjects,
+                        ) { project, isDragging ->
+                            ProjectRow(
+                                project = project,
+                                isSelected = project.id == state.selectedProjectId && !isDragging,
+                                teamRole = state.selectedTeam?.myRole ?: TeamRole.Unknown,
+                                onClick = { onProjectClick(project.id) },
+                            )
+                        }
                     }
                 }
             }
@@ -1172,14 +1180,20 @@ private fun ProfileAvatar(
     }
 }
 
+// 디코딩된 RGBA 픽셀 기준 64MiB 상한. 원본 해상도 이미지가 쌓여도 메모리가 개수에 비례해 커지지 않게 한다.
+private val remoteImageCache = RemoteImageCache<ImageBitmap>(
+    maxEntries = 256,
+    maxBytes = 64L * 1024 * 1024,
+    sizeOf = { it.width.toLong() * it.height * 4 },
+)
+
 @Composable
 private fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
-    val imageState = produceState<ImageBitmap?>(initialValue = null, key1 = imageUrl) {
-        value = null
-        val url = imageUrl?.takeIf { it.isNotBlank() } ?: return@produceState
-        value = runCatching {
-            decodeImageBitmap(httpClient.get(url).readRawBytes())
-        }.getOrNull()
+    val url = imageUrl?.takeIf { it.isNotBlank() }
+    val imageState = produceState(initialValue = url?.let(remoteImageCache::peek), key1 = url) {
+        value = url?.let(remoteImageCache::peek)
+        if (url == null || value != null) return@produceState
+        value = remoteImageCache.get(url) { decodeImageBitmap(httpClient.get(it).readRawBytes()) }
     }
     return imageState.value
 }

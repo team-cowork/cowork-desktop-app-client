@@ -72,7 +72,10 @@ compose.desktop {
     application {
         mainClass = "com.cowork.desktop.client.MainKt"
 
-        jvmArgs("-Xdock:icon=${project.file("icons/AppIcon.icns").absolutePath}")
+        // -Xdock:icon은 macOS JVM 전용 옵션 → 다른 OS에서는 JVM 기동 실패
+        if (System.getProperty("os.name").lowercase().contains("mac")) {
+            jvmArgs("-Xdock:icon=${project.file("icons/AppIcon.icns").absolutePath}")
+        }
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
