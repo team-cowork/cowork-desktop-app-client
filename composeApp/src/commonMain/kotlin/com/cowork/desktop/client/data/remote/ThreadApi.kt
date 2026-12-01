@@ -1,6 +1,7 @@
 package com.cowork.desktop.client.data.remote
 
 import com.cowork.desktop.client.domain.model.Thread
+import com.cowork.desktop.client.domain.model.ThreadStatus
 import io.ktor.client.HttpClient
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.get
@@ -72,7 +73,10 @@ class ThreadApi(
         val name: String,
         val parentMessageId: String,
         val isArchived: Boolean = false,
+        val status: ThreadStatus,
         val createdBy: Long,
+        val createdAt: String,
+        val updatedAt: String,
     ) {
         fun toDomain(): Thread = Thread(
             id = id,
@@ -81,6 +85,9 @@ class ThreadApi(
             parentMessageId = parentMessageId,
             isArchived = isArchived,
             createdBy = createdBy,
+            status = status,
+            createdAt = createdAt,
+            updatedAt = updatedAt,
         )
     }
 
