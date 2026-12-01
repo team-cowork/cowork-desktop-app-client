@@ -8,18 +8,17 @@ import java.net.URI
 object DesktopOAuthCallbackRegistry {
     private val lock = Any()
     private var pendingCallback: CompletableDeferred<URI>? = null
-    private var bufferedCallback: URI? = null
 
+    /** 새 로그인 단계를 시작한다. 대기자가 없을 때 온 callback은 state가 달라 쓸 수 없으므로 보관하지 않는다. */
     fun prepareForCallback(): CompletableDeferred<URI> = synchronized(lock) {
-        val deferred = CompletableDeferred<URI>()
-        val buffered = bufferedCallback
-        if (buffered != null) {
-            bufferedCallback = null
-            deferred.complete(buffered)
-        } else {
-            pendingCallback = deferred
-        }
-        deferred
+        pendingCallback?.cancel()
+        CompletableDeferred<URI>().also { pendingCallback = it }
+    }
+
+    /** 시간 초과·취소·완료 후 대기 중인 callback을 정리한다. */
+    fun cancel(deferred: CompletableDeferred<URI>) = synchronized(lock) {
+        if (pendingCallback === deferred) pendingCallback = null
+        deferred.cancel()
     }
 
     fun acceptLaunchArgs(args: Array<String>) {
@@ -46,13 +45,8 @@ object DesktopOAuthCallbackRegistry {
         if (!isCoworkOAuthCallback(uri)) return false
 
         synchronized(lock) {
-            val pending = pendingCallback
-            if (pending != null) {
-                pendingCallback = null
-                pending.complete(uri)
-            } else {
-                bufferedCallback = uri
-            }
+            pendingCallback?.complete(uri)
+            pendingCallback = null
         }
         return true
     }

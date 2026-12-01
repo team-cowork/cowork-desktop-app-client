@@ -8,4 +8,9 @@ data class Webhook(
     val token: String?,
     val avatarUrl: String?,
     val createdBy: Long,
+    val executionId: String? = null,
+    val executionPath: String? = null,
+    val isActive: Boolean = true,
+    val createdAt: String? = null,
+    val updatedAt: String? = null,
 )

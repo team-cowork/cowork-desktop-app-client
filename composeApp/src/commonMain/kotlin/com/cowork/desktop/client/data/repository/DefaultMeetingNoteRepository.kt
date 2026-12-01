@@ -16,7 +16,7 @@ class DefaultMeetingNoteRepository(
     override suspend fun getNote(channelId: Long, noteId: Long): MeetingNote =
         authorized { meetingNoteApi.getNote(it, channelId, noteId) }
 
-    override suspend fun createNote(channelId: Long, templateId: Long, title: String, content: String): MeetingNote =
+    override suspend fun createNote(channelId: Long, templateId: Long?, title: String, content: String): MeetingNote =
         authorized { meetingNoteApi.createNote(it, channelId, templateId, title, content) }
 
     override suspend fun updateNote(channelId: Long, noteId: Long, title: String?, content: String?): MeetingNote =

@@ -2449,6 +2449,8 @@ private fun ColumnScope.WebhookChannelContent(state: MainStore.State, component:
     val scope = rememberCoroutineScope()
     var editingWebhook by remember(state.selectedChannelId) { mutableStateOf<Webhook?>(null) }
     var editError by remember { mutableStateOf<String?>(null) }
+    // 보안 모드를 켜면 token이 이 응답에만 담기므로 목록을 다시 불러오기 전에 보여 준다.
+    var issuedToken by remember(state.selectedChannelId) { mutableStateOf<String?>(null) }
     val canManage = state.selectedTeam?.myRole?.isAtLeastAdmin() == true || state.selectedChannel?.createdBy == state.accountId
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2471,6 +2473,10 @@ private fun ColumnScope.WebhookChannelContent(state: MainStore.State, component:
     }
     Spacer(modifier = Modifier.height(12.dp))
     editError?.let { ManagementError(it) }
+    issuedToken?.let { token ->
+        SelectionContainer { Text("새 보안 토큰 (다시 표시되지 않습니다): $token", style = MaterialTheme.typography.bodySmall) }
+        Spacer(modifier = Modifier.height(8.dp))
+    }
 
     when {
         state.isLoadingWebhooks -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
@@ -2497,7 +2503,14 @@ private fun ColumnScope.WebhookChannelContent(state: MainStore.State, component:
             onSave = { name, avatarUrl, isSecure ->
                 val channelId = state.selectedChannelId ?: return@EditWebhookDialog
                 scope.launch {
-                    runCatching { webhookRepository.updateWebhook(channelId, webhook.id, name, avatarUrl, isSecure) }
+                    editError = null
+                    runCatching {
+                        webhookRepository.updateWebhook(channelId, webhook.id, name, avatarUrl)
+                        // 보안 모드는 PATCH가 거부하므로 전용 API로 바꾼다.
+                        if (isSecure != webhook.isSecure) {
+                            issuedToken = webhookRepository.changeSecurityMode(channelId, webhook.id, isSecure).token
+                        }
+                    }
                         .onSuccess {
                             editingWebhook = null
                             component.onChannelClick(channelId)

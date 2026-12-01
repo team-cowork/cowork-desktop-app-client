@@ -51,6 +51,7 @@ import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.Channel
 import com.cowork.desktop.client.domain.model.ChannelMember
 import com.cowork.desktop.client.domain.model.ChannelNotificationSettings
+import com.cowork.desktop.client.domain.model.NotificationLevel
 import com.cowork.desktop.client.domain.model.Project
 import com.cowork.desktop.client.domain.model.Team
 import com.cowork.desktop.client.domain.model.TeamCustomRole
@@ -62,7 +63,6 @@ import com.cowork.desktop.client.domain.model.TeamSummary
 import com.cowork.desktop.client.domain.model.TeamSettings
 import com.cowork.desktop.client.domain.model.TextChannelSettings
 import com.cowork.desktop.client.domain.model.TextChannelSettingsUpdate
-import com.cowork.desktop.client.domain.model.WebhookSettingsUpdate
 import com.cowork.desktop.client.domain.model.ChannelType
 import com.cowork.desktop.client.domain.model.UserProfile
 import com.cowork.desktop.client.util.pickImageBytes
@@ -215,18 +215,10 @@ internal fun TeamManagementDialog(
                     profiles = profiles,
                     roles = roles,
                     canManage = teamSummary.myRole == TeamRole.Owner || teamSummary.myRole == TeamRole.Admin,
-                    canChangeDefaultRole = teamSummary.myRole == TeamRole.Owner,
                     currentUserId = currentUserId,
                     onInvite = { userId ->
                         scope.launch {
                             runCatching { teamRepository.inviteMembers(teamSummary.id, listOf(userId)) }
-                                .onSuccess { refreshKey++ }
-                                .onFailure { error = it.userMessage() }
-                        }
-                    },
-                    onRoleChange = { userId, role ->
-                        scope.launch {
-                            runCatching { teamRepository.changeMemberRole(teamSummary.id, userId, role) }
                                 .onSuccess { refreshKey++ }
                                 .onFailure { error = it.userMessage() }
                         }
@@ -405,10 +397,8 @@ private fun TeamMembersPanel(
     profiles: Map<Long, UserProfile>,
     roles: List<TeamCustomRole>,
     canManage: Boolean,
-    canChangeDefaultRole: Boolean,
     currentUserId: Long?,
     onInvite: (Long) -> Unit,
-    onRoleChange: (Long, TeamRole) -> Unit,
     onAssignCustomRole: (Long, Long, Boolean) -> Unit,
     onRemove: (Long) -> Unit,
     onLeave: () -> Unit,
@@ -436,12 +426,10 @@ private fun TeamMembersPanel(
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
+                        Text(member.nickname ?: profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
                         Text(profile?.email?.ifBlank { "ID ${member.userId}" } ?: "ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
                     }
-                    TeamRoleSelector(member.role, enabled = canChangeDefaultRole && member.userId != currentUserId && member.role != TeamRole.Owner) {
-                        onRoleChange(member.userId, it)
-                    }
+                    Text(member.role.managementLabel(), style = MaterialTheme.typography.labelMedium)
                     TextButton(onClick = { onRemove(member.userId) }, enabled = canManage && member.userId != currentUserId && member.role != TeamRole.Owner) {
                         Text("내보내기", color = MaterialTheme.colorScheme.error)
                     }
@@ -449,7 +437,7 @@ private fun TeamMembersPanel(
                 if (roles.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
                     Text("커스텀 역할", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    roles.forEach { role ->
+                    roles.filterNot(TeamCustomRole::isDefault).forEach { role ->
                         val assigned = member.roles.any { it.id == role.id }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
@@ -469,22 +457,6 @@ private fun TeamMembersPanel(
         Spacer(Modifier.height(12.dp))
         OutlinedButton(onClick = onLeave, enabled = members.firstOrNull { it.userId == currentUserId }?.role != TeamRole.Owner) {
             Text("팀 나가기")
-        }
-    }
-}
-
-@Composable
-private fun TeamRoleSelector(value: TeamRole, enabled: Boolean, onSelected: (TeamRole) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled) { Text(value.managementLabel()) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            listOf(TeamRole.Admin, TeamRole.Member).forEach { role ->
-                DropdownMenuItem(text = { Text(role.managementLabel()) }, onClick = {
-                    expanded = false
-                    onSelected(role)
-                })
-            }
         }
     }
 }
@@ -537,7 +509,7 @@ private fun TeamInvitesPanel(
 private fun TeamRolesPanel(
     roles: List<TeamCustomRole>,
     canManage: Boolean,
-    onCreate: (String, String, Int, Boolean, Set<String>) -> Unit,
+    onCreate: (String, String, Int, Boolean, Map<String, Boolean>) -> Unit,
     onDelete: (Long) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
@@ -562,7 +534,7 @@ private fun TeamRolesPanel(
     OutlinedTextField(
         permissionsText,
         { permissionsText = it },
-        label = { Text("권한 (쉼표로 구분)") },
+        label = { Text("허용할 권한 키 (쉼표로 구분)") },
         modifier = Modifier.fillMaxWidth(),
         enabled = canManage,
     )
@@ -577,7 +549,7 @@ private fun TeamRolesPanel(
                     color.trim(),
                     priorityText.toIntOrNull() ?: 0,
                     mentionable,
-                    permissionsText.split(',').map(String::trim).filter(String::isNotEmpty).toSet(),
+                    permissionsText.split(',').map(String::trim).filter(String::isNotEmpty).associateWith { true },
                 )
                 name = ""
                 permissionsText = ""
@@ -593,9 +565,13 @@ private fun TeamRolesPanel(
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(role.name, fontWeight = FontWeight.SemiBold)
-                    Text("우선순위 ${role.priority} · 권한 ${role.permissions.size}개", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        (if (role.isDefault) "기본 역할 · " else "") +
+                            "우선순위 ${role.priority} · 허용 권한 ${role.permissions.count { it.value }}개",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                TextButton(onClick = { onDelete(role.id) }, enabled = canManage) { Text("삭제") }
+                TextButton(onClick = { onDelete(role.id) }, enabled = canManage && !role.isDefault) { Text("삭제") }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -620,15 +596,14 @@ internal fun ChannelManagementDialog(
     var loadedChannel by remember(channel.id) { mutableStateOf(channel) }
     var members by remember(channel.id) { mutableStateOf<List<ChannelMember>>(emptyList()) }
     var memberProfiles by remember(channel.id) { mutableStateOf(profiles) }
-    var notificationsEnabled by remember(channel.id) { mutableStateOf(true) }
+    var notificationSettings by remember(channel.id) { mutableStateOf(ChannelNotificationSettings()) }
     var notificationsLoaded by remember(channel.id) { mutableStateOf(false) }
     var isUpdatingNotifications by remember(channel.id) { mutableStateOf(false) }
     var textSettings by remember(channel.id) { mutableStateOf(TextChannelSettings()) }
     var error by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
-    var refreshKey by remember { mutableStateOf(0) }
 
-    LaunchedEffect(channel.id, refreshKey) {
+    LaunchedEffect(channel.id) {
         isLoading = true
         runCatching {
             loadedChannel = channelRepository.getChannel(channel.id)
@@ -638,10 +613,10 @@ internal fun ChannelManagementDialog(
             }
             if (accountId != null) {
                 val notificationResult = runCatching {
-                    preferenceRepository.getChannelNotificationSettings(accountId, channel.id).isEnabled
+                    preferenceRepository.getChannelNotificationSettings(accountId, channel.id)
                 }
                 notificationResult.onSuccess {
-                    notificationsEnabled = it
+                    notificationSettings = it
                     notificationsLoaded = true
                 }.onFailure { error = it.userMessage() }
             }
@@ -660,7 +635,7 @@ internal fun ChannelManagementDialog(
             buildList {
                 add("일반")
                 add("멤버")
-                if (channel.type == ChannelType.Text || channel.type == ChannelType.Webhook) add("웹훅 정책")
+                if (channel.type == ChannelType.Text || channel.type == ChannelType.Webhook) add("슬로우 모드")
             }.forEach { tab -> ManagementTabButton(tab, selectedTab == tab) { selectedTab = tab } }
         },
     ) {
@@ -671,22 +646,21 @@ internal fun ChannelManagementDialog(
                 channel = loadedChannel,
                 projects = projects,
                 canManage = canManage,
-                notificationsEnabled = notificationsEnabled,
+                notificationsEnabled = notificationSettings.isEnabled,
                 notificationsEditable = accountId != null && notificationsLoaded && !isUpdatingNotifications,
                 onNotificationsChanged = { enabled ->
-                    val previous = notificationsEnabled
-                    notificationsEnabled = enabled
+                    val previous = notificationSettings
+                    // 기존 on/off 스위치 의미(ALL/NONE)를 유지하고, 음소거 시각은 PUT 전체 교체에서 지워지지 않게 유지한다.
+                    notificationSettings = previous.copy(level = if (enabled) NotificationLevel.All else NotificationLevel.None)
                     val userId = accountId ?: return@ChannelGeneralPanel
                     scope.launch {
                         isUpdatingNotifications = true
                         runCatching {
-                            preferenceRepository.updateChannelNotificationSettings(
-                                userId,
-                                channel.id,
-                                ChannelNotificationSettings(enabled),
-                            )
+                            preferenceRepository.updateChannelNotificationSettings(userId, channel.id, notificationSettings)
+                        }.onSuccess {
+                            notificationSettings = it
                         }.onFailure {
-                            notificationsEnabled = previous
+                            notificationSettings = previous
                             error = it.userMessage()
                         }
                         isUpdatingNotifications = false
@@ -724,27 +698,9 @@ internal fun ChannelManagementDialog(
                 },
             )
 
-            "멤버" -> ChannelMembersPanel(
-                members = members,
-                profiles = memberProfiles,
-                canManage = canManage,
-                onAdd = { userId ->
-                    scope.launch {
-                        runCatching { channelRepository.addMember(channel.id, userId) }
-                            .onSuccess { refreshKey++ }
-                            .onFailure { error = it.userMessage() }
-                    }
-                },
-                onRemove = { memberId ->
-                    scope.launch {
-                        runCatching { channelRepository.removeMember(channel.id, memberId) }
-                            .onSuccess { refreshKey++ }
-                            .onFailure { error = it.userMessage() }
-                    }
-                },
-            )
+            "멤버" -> ChannelMembersPanel(members = members, profiles = memberProfiles)
 
-            "웹훅 정책" -> TextChannelSettingsPanel(
+            "슬로우 모드" -> TextChannelSettingsPanel(
                 settings = textSettings,
                 canManage = canManage,
                 onSave = { update ->
@@ -765,53 +721,29 @@ private fun TextChannelSettingsPanel(
     canManage: Boolean,
     onSave: (TextChannelSettingsUpdate) -> Unit,
 ) {
-    var isActive by remember(settings) { mutableStateOf(settings.webhook?.isActive ?: true) }
-    var secretKey by remember(settings) { mutableStateOf(settings.webhook?.secretKey.orEmpty()) }
-    var retryCountText by remember(settings) { mutableStateOf((settings.webhook?.retryCount ?: 3).toString()) }
-    var retryIntervalText by remember(settings) { mutableStateOf((settings.webhook?.retryIntervalMs ?: 1000).toString()) }
-    PanelTitle("텍스트 채널 웹훅 정책")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("웹훅 활성화")
-            Text("이 채널에서 외부 웹훅 호출을 허용합니다.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(isActive, { isActive = it }, enabled = canManage)
-    }
-    OutlinedTextField(secretKey, { secretKey = it }, label = { Text("공통 시크릿 키") }, modifier = Modifier.fillMaxWidth(), enabled = canManage)
+    var secondsText by remember(settings) { mutableStateOf((settings.slowmodeSeconds ?: 0).toString()) }
+    val seconds = secondsText.toIntOrNull()?.takeIf { it in 0..21_600 }
+    PanelTitle("슬로우 모드")
+    Text(
+        "사용자별 메시지 전송 간격(초)입니다. 0이면 해제하며 최대 21600초까지 설정할 수 있습니다. 웹훅은 채널의 웹훅 관리 화면에서 설정합니다.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Spacer(Modifier.height(8.dp))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            retryCountText,
-            { retryCountText = it.filter(Char::isDigit) },
-            label = { Text("재시도 횟수") },
-            modifier = Modifier.weight(1f),
-            enabled = canManage,
-        )
-        OutlinedTextField(
-            retryIntervalText,
-            { retryIntervalText = it.filter(Char::isDigit) },
-            label = { Text("재시도 간격(ms)") },
-            modifier = Modifier.weight(1f),
-            enabled = canManage,
-        )
-    }
+    OutlinedTextField(
+        secondsText,
+        { secondsText = it.filter(Char::isDigit) },
+        label = { Text("전송 간격(초)") },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        enabled = canManage,
+    )
     Spacer(Modifier.height(12.dp))
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Button(
-            onClick = {
-                onSave(
-                    TextChannelSettingsUpdate(
-                        WebhookSettingsUpdate(
-                            isActive = isActive,
-                            secretKey = secretKey,
-                            retryCount = retryCountText.toIntOrNull() ?: 0,
-                            retryIntervalMs = retryIntervalText.toIntOrNull() ?: 0,
-                        )
-                    )
-                )
-            },
-            enabled = canManage && retryCountText.toIntOrNull() != null && retryIntervalText.toIntOrNull() != null,
-        ) { Text("정책 저장") }
+            onClick = { seconds?.let { onSave(TextChannelSettingsUpdate(it)) } },
+            enabled = canManage && seconds != null,
+        ) { Text("저장") }
     }
 }
 
@@ -883,39 +815,16 @@ private fun ChannelGeneralPanel(
 }
 
 @Composable
-private fun ChannelMembersPanel(
-    members: List<ChannelMember>,
-    profiles: Map<Long, UserProfile>,
-    canManage: Boolean,
-    onAdd: (Long) -> Unit,
-    onRemove: (Long) -> Unit,
-) {
-    var userIdText by remember { mutableStateOf("") }
+private fun ChannelMembersPanel(members: List<ChannelMember>, profiles: Map<Long, UserProfile>) {
     PanelTitle("채널 멤버 ${members.size}명")
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            userIdText,
-            { userIdText = it.filter(Char::isDigit) },
-            label = { Text("사용자 ID") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-            enabled = canManage,
-        )
-        Button(
-            onClick = { userIdText.toLongOrNull()?.let(onAdd); userIdText = "" },
-            enabled = canManage && userIdText.toLongOrNull() != null,
-        ) { Text("추가") }
-    }
+    Text("채널 접근 권한은 팀 역할과 채널 역할 정책으로 정해집니다.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(16.dp))
     members.forEach { member ->
         val profile = profiles[member.userId]
         Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = RoundedCornerShape(10.dp)) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
-                    Text("ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
-                }
-                TextButton(onClick = { onRemove(member.id) }, enabled = canManage) { Text("제거") }
+            Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
+                Text("ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -1000,7 +909,7 @@ private fun TeamInviteDuration.managementLabel(): String = when (this) {
 
 private fun parseRoleColor(value: String): Color = runCatching {
     val normalized = value.removePrefix("#")
-    Color((0xFF000000 or normalized.toLong(16)).toULong())
+    Color(0xFF000000L or normalized.toLong(16))
 }.getOrDefault(Color(0xFF5865F2))
 
 private fun fallbackProfile(userId: Long) = UserProfile(

@@ -29,7 +29,7 @@ class MeetingNoteApi(
         }.bodyPayload<NoteResponse?>()?.toDomain()
             ?: error("회의록 상세 조회 응답에 data가 없습니다")
 
-    suspend fun createNote(accessToken: String, channelId: Long, templateId: Long, title: String, content: String): MeetingNote =
+    suspend fun createNote(accessToken: String, channelId: Long, templateId: Long?, title: String, content: String): MeetingNote =
         client.post("$baseUrl/channels/$channelId/meeting-notes") {
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
@@ -146,7 +146,7 @@ class MeetingNoteApi(
     }
 
     @Serializable
-    private data class CreateNoteRequest(val templateId: Long, val title: String, val content: String)
+    private data class CreateNoteRequest(val templateId: Long?, val title: String, val content: String)
 
     @Serializable
     private data class UpdateNoteRequest(val title: String?, val content: String?)
@@ -174,10 +174,10 @@ class MeetingNoteApi(
     )
 
     @Serializable
-    private data class NoteResponse(
+    internal data class NoteResponse(
         val id: Long,
         val channelId: Long,
-        val templateId: Long,
+        val templateId: Long? = null,
         val title: String,
         val content: String,
         val createdBy: Long,

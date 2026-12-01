@@ -8,6 +8,7 @@ import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.data.network.CoworkPinnedTrustManager
 import io.socket.client.IO
 import io.socket.client.Socket
+import io.socket.engineio.client.transports.WebSocket
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONObject
@@ -16,54 +17,60 @@ import java.util.concurrent.ConcurrentHashMap
 import java.security.SecureRandom
 import javax.net.ssl.SSLContext
 
-class JvmChatSocket : ChatSocket {
+class JvmChatSocket(
+    // 소켓마다 새로 만들지 않고 재연결 간에 공유한다. 전역 IO.setDefaultOkHttp*Factory도 건드리지 않는다.
+    private val httpClient: OkHttpClient = pinnedOkHttpClient(),
+) : ChatSocket {
 
-    private var socket: Socket? = null
-    private var eventCallback: ((ChatSocketEvent) -> Unit)? = null
-    private var currentUserId: Long? = null
+    private val lock = Any()
+    @Volatile private var socket: Socket? = null
+    @Volatile private var eventCallback: ((ChatSocketEvent) -> Unit)? = null
+    @Volatile private var currentUserId: Long? = null
     private val joinedChannelIds = ConcurrentHashMap.newKeySet<Long>()
     private val joinedTeamIds = ConcurrentHashMap.newKeySet<Long>()
 
     override val isConnected: Boolean
         get() = socket?.connected() == true
 
+    /** 토큰이 바뀌면 다시 호출한다. Gateway는 handshake의 Authorization 헤더만 검증하므로 새 소켓을 만든다. */
     override fun connectWithEvents(
         wsBaseUrl: String,
         token: String,
         onEvent: (ChatSocketEvent) -> Unit,
-    ) {
+    ) = synchronized(lock) {
         disposeSocket()
         eventCallback = onEvent
         currentUserId = parseJwtSubject(token)
 
-        val sslContext = SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf(CoworkPinnedTrustManager), SecureRandom())
-        }
-        val socketHttpClient = OkHttpClient.Builder()
-            .sslSocketFactory(sslContext.socketFactory, CoworkPinnedTrustManager)
-            .build()
-        IO.setDefaultOkHttpCallFactory(socketHttpClient)
-        IO.setDefaultOkHttpWebSocketFactory(socketHttpClient)
-
         val opts = IO.Options.builder()
             .setForceNew(true)
             .setPath("/ws/chat")
-            .setAuth(mapOf("token" to token))
+            // Gateway의 /ws/chat/** 라우트는 ws:// upstream이라 HTTP polling으로 시작하면 연결되지 않는다.
+            .setTransports(arrayOf(WebSocket.NAME))
+            .setExtraHeaders(mapOf("Authorization" to listOf("Bearer $token")))
             .build()
+            .apply {
+                callFactory = httpClient
+                webSocketFactory = httpClient
+            }
 
         val nextSocket = IO.socket("${wsBaseUrl.trimEnd('/')}/chat", opts)
         socket = nextSocket
         registerListeners(nextSocket)
         nextSocket.connect()
+        Unit
     }
 
     override fun disconnect() {
-        val callback = eventCallback
-        disposeSocket()
-        joinedChannelIds.clear()
-        joinedTeamIds.clear()
-        currentUserId = null
-        eventCallback = null
+        val callback = synchronized(lock) {
+            val callback = eventCallback
+            disposeSocket()
+            joinedChannelIds.clear()
+            joinedTeamIds.clear()
+            currentUserId = null
+            eventCallback = null
+            callback
+        }
         callback?.invoke(ChatSocketEvent.Disconnected("io client disconnect"))
     }
 
@@ -319,15 +326,15 @@ class JvmChatSocket : ChatSocket {
     }
 
     private fun emit(target: Socket, event: ChatSocketEvent) {
-        if (socket === target) {
-            eventCallback?.invoke(event)
-        }
+        val callback = eventCallback
+        if (socket === target) callback?.invoke(event)
     }
 
     private fun disposeSocket() {
-        socket?.off()
-        socket?.disconnect()
+        val previous = socket ?: return
         socket = null
+        previous.off()
+        previous.disconnect()
     }
 
     private fun parseJwtSubject(token: String): Long? = runCatching {
@@ -335,6 +342,15 @@ class JvmChatSocket : ChatSocket {
         val decoded = Base64.getUrlDecoder().decode(payload)
         JSONObject(decoded.toString(Charsets.UTF_8)).opt("sub")?.toString()?.toLongOrNull()
     }.getOrNull()
+}
+
+private fun pinnedOkHttpClient(): OkHttpClient {
+    val sslContext = SSLContext.getInstance("TLS").apply {
+        init(null, arrayOf(CoworkPinnedTrustManager), SecureRandom())
+    }
+    return OkHttpClient.Builder()
+        .sslSocketFactory(sslContext.socketFactory, CoworkPinnedTrustManager)
+        .build()
 }
 
 private fun Socket.emitChannel(event: String, channelId: Long) {

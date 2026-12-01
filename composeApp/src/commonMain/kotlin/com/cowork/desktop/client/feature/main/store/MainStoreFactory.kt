@@ -93,6 +93,8 @@ class MainStoreFactory(
 
     private inner class Executor : CoroutineExecutor<Intent, Action, State, Msg, Label>() {
         private var typingStopJob: Job? = null
+        private var socketToken: String? = null
+        private var socketTokenRefreshTried = false
 
         override fun executeAction(action: Action) {
             when (action) {
@@ -182,11 +184,7 @@ class MainStoreFactory(
             scope.launch {
                 val tokens = authRepository.getStoredTokens()
                 if (tokens != null) {
-                    chatSocket.connectWithEvents(
-                        wsBaseUrl = AppConfig.COWORK_CHAT_WS_BASE_URL,
-                        token = tokens.accessToken,
-                        onEvent = { event -> scope.launch { handleSocketEvent(event) } },
-                    )
+                    connectChatSocket(tokens.accessToken)
                     val claims = parseJwtClaims(tokens.accessToken)
                     dispatch(Msg.SetAccountInfo(claims.accountId, claims.email, claims.role))
                     if (claims.accountId != null) {
@@ -296,9 +294,40 @@ class MainStoreFactory(
             }
         }
 
+        private fun connectChatSocket(token: String) {
+            socketToken = token
+            chatSocket.connectWithEvents(
+                wsBaseUrl = AppConfig.COWORK_CHAT_WS_BASE_URL,
+                token = token,
+                onEvent = { event -> scope.launch { handleSocketEvent(event) } },
+            )
+        }
+
+        // Gateway는 handshake 거부 사유를 알려주지 않는다. 저장된 최신 토큰은 매번 확인하고, 강제 갱신만 연결 성공 전까지 한 번으로 제한한다.
+        private fun reconnectChatSocketWithFreshToken() {
+            val failedToken = socketToken ?: return
+            scope.launch {
+                val stored = authRepository.getStoredTokens()?.accessToken
+                val fresh = if (stored != null && stored != failedToken) {
+                    stored
+                } else {
+                    if (socketTokenRefreshTried) return@launch
+                    socketTokenRefreshTried = true
+                    authRepository.refreshTokens(failedAccessToken = failedToken)?.accessToken
+                }
+                if (fresh == null || fresh == failedToken) {
+                    // 네트워크 장애 등으로 갱신하지 못했다면 다음 연결 실패 때 다시 시도한다.
+                    socketTokenRefreshTried = false
+                } else if (socketToken == failedToken) {
+                    connectChatSocket(fresh)
+                }
+            }
+        }
+
         private fun handleSocketEvent(event: ChatSocketEvent) {
             when (event) {
                 ChatSocketEvent.Connected -> {
+                    socketTokenRefreshTried = false
                     state().selectedTeamId?.let(chatSocket::joinTeam)
                     state().selectedChannel
                         ?.takeIf { it.type == ChannelType.Text }
@@ -327,7 +356,7 @@ class MainStoreFactory(
                 is ChatSocketEvent.MemberJoined,
                 is ChatSocketEvent.MemberLeft,
                 is ChatSocketEvent.MemberRoleUpdated -> state().selectedTeamId?.let(::loadMemberProfiles)
-                is ChatSocketEvent.ConnectionError,
+                is ChatSocketEvent.ConnectionError -> reconnectChatSocketWithFreshToken()
                 is ChatSocketEvent.Disconnected,
                 is ChatSocketEvent.ServerError -> Unit
             }
@@ -456,12 +485,17 @@ class MainStoreFactory(
 
             scope.launch {
                 dispatch(Msg.SetCreatingTeam(true))
+                // 아이콘 업로드 URL은 teamId가 필요하므로 팀을 먼저 만든 뒤 아이콘을 올린다.
                 runCatching {
-                    val iconUrl = if (iconBytes != null && iconContentType != null) {
-                        teamRepository.uploadTeamIcon(iconBytes, iconContentType)
-                    } else null
-                    teamRepository.createTeam(name = name, description = description, iconUrl = iconUrl)
-                }.onSuccess {
+                    teamRepository.createTeam(name = name, description = description)
+                }.onSuccess { team ->
+                    if (iconBytes != null && iconContentType != null) {
+                        runCatching { teamRepository.replaceTeamIcon(team.id, iconBytes, iconContentType) }
+                            .onFailure {
+                                if (it.handleIfSessionExpired()) return@launch
+                                dispatch(Msg.SetError("팀은 만들었지만 아이콘을 올리지 못했습니다."))
+                            }
+                    }
                     dispatch(Msg.ResetCreateTeamForm)
                     loadTeams()
                 }.onFailure {
@@ -543,6 +577,7 @@ class MainStoreFactory(
 
         private fun signOut() {
             scope.launch {
+                socketToken = null
                 chatSocket.disconnect()
                 authRepository.signOut()
                 publish(Label.SignedOut)

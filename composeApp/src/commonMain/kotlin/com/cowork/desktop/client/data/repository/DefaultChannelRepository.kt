@@ -64,12 +64,6 @@ class DefaultChannelRepository(
     override suspend fun getMembers(channelId: Long): List<ChannelMember> =
         authorized { channelApi.getMembers(it, channelId) }
 
-    override suspend fun addMember(channelId: Long, userId: Long): ChannelMember =
-        authorized { channelApi.addMember(it, channelId, userId) }
-
-    override suspend fun removeMember(channelId: Long, memberId: Long) =
-        authorized { channelApi.removeMember(it, channelId, memberId) }
-
     override suspend fun openDirectMessage(targetUserId: Long): Long =
         authorized { channelApi.openDirectMessage(it, targetUserId) }
 

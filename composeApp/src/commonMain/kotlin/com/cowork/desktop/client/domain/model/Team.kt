@@ -28,6 +28,7 @@ data class TeamMember(
     val id: Long,
     val userId: Long,
     val role: TeamRole,
+    val nickname: String?,
     val roles: List<TeamCustomRole>,
     val joinedAt: String,
 )
@@ -39,7 +40,8 @@ data class TeamCustomRole(
     val colorHex: String,
     val priority: Int,
     val mentionable: Boolean,
-    val permissions: Set<String>,
+    val permissions: Map<String, Boolean>,
+    val isDefault: Boolean,
     val createdAt: String?,
     val updatedAt: String?,
 )
@@ -49,7 +51,7 @@ data class TeamRoleUpdate(
     val colorHex: String? = null,
     val priority: Int? = null,
     val mentionable: Boolean? = null,
-    val permissions: Set<String>? = null,
+    val permissions: Map<String, Boolean>? = null,
 )
 
 enum class TeamInviteDuration(val apiValue: String) {
@@ -75,4 +77,21 @@ data class TeamJoinResult(
     val userId: Long,
     val role: TeamRole,
     val joinedAt: String,
+    val nicknameFormatEnforced: Boolean,
+    val nicknameFormatExample: String?,
 )
+
+data class TeamRoleOperation(
+    val operationId: String,
+    val status: TeamRoleOperationStatus,
+    val role: TeamCustomRole?,
+    val errorCode: String?,
+    val errorMessage: String?,
+)
+
+enum class TeamRoleOperationStatus {
+    Pending,
+    Processing,
+    Succeeded,
+    Failed,
+}

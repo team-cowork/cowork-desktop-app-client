@@ -17,8 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,15 +38,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.repository.ProjectRepository
+import com.cowork.desktop.client.data.repository.TeamRepository
 import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.GithubPullRequest
 import com.cowork.desktop.client.domain.model.GithubPullRequestBoard
 import com.cowork.desktop.client.domain.model.GithubPullRequestFile
 import com.cowork.desktop.client.domain.model.GithubPullRequestSummary
 import com.cowork.desktop.client.domain.model.Project
+import com.cowork.desktop.client.domain.model.ProjectGithubRepo
 import com.cowork.desktop.client.domain.model.ProjectMember
-import com.cowork.desktop.client.domain.model.ProjectRole
 import com.cowork.desktop.client.domain.model.ProjectStatus
+import com.cowork.desktop.client.domain.model.TeamCustomRole
 import com.cowork.desktop.client.domain.model.UserProfile
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -68,21 +68,31 @@ internal fun ColumnScope.ProjectWorkspaceContent(
 ) {
     val projectRepository = koinInject<ProjectRepository>()
     val userRepository = koinInject<UserRepository>()
+    val teamRepository = koinInject<TeamRepository>()
     val scope = rememberCoroutineScope()
     var selectedTab by remember(project.id) { mutableStateOf(ProjectTab.Overview) }
     var loadedProject by remember(project.id) { mutableStateOf(project) }
     var members by remember(project.id) { mutableStateOf<List<ProjectMember>>(emptyList()) }
     var profiles by remember(project.id) { mutableStateOf<Map<Long, UserProfile>>(emptyMap()) }
+    var myTeamRoles by remember(project.id) { mutableStateOf<List<TeamCustomRole>>(emptyList()) }
+    var repos by remember(project.id) { mutableStateOf<List<ProjectGithubRepo>>(emptyList()) }
+    var reposError by remember(project.id) { mutableStateOf<String?>(null) }
+    var selectedRepoId by remember(project.id) { mutableStateOf<Long?>(null) }
     var board by remember(project.id) { mutableStateOf<GithubPullRequestBoard?>(null) }
     var isLoading by remember(project.id) { mutableStateOf(true) }
     var error by remember(project.id) { mutableStateOf<String?>(null) }
     var refreshKey by remember(project.id) { mutableStateOf(0) }
     var selectedPullRequest by remember(project.id) { mutableStateOf<GithubPullRequest?>(null) }
+    // 상세 조회 중 다른 저장소를 골라도 승인·머지는 조회한 저장소에 적용되도록 함께 보관한다.
+    var selectedPullRequestRepoId by remember(project.id) { mutableStateOf<Long?>(null) }
     var selectedPullRequestFiles by remember(project.id) { mutableStateOf<List<GithubPullRequestFile>>(emptyList()) }
     var isLoadingPullRequest by remember(project.id) { mutableStateOf(false) }
-    val myProjectRole = members.firstOrNull { it.userId == currentUserId }?.role
-    val canModify = teamCanManage || myProjectRole == ProjectRole.Owner || myProjectRole == ProjectRole.Editor
-    val canOwn = teamCanManage || myProjectRole == ProjectRole.Owner
+    val canModify = teamCanManage || members.any { it.userId == currentUserId && it.write }
+    // 서버는 저장소 연결을 manage_github, 삭제를 manage_projects 팀 권한으로 검사한다(administrator는 둘 다 허용).
+    fun hasTeamPermission(key: String) =
+        teamCanManage || myTeamRoles.any { it.permissions[key] == true || it.permissions["administrator"] == true }
+    val canManageGithub = hasTeamPermission("manage_github")
+    val canOwn = hasTeamPermission("manage_projects")
 
     LaunchedEffect(project.id, refreshKey) {
         isLoading = true
@@ -90,14 +100,19 @@ internal fun ColumnScope.ProjectWorkspaceContent(
         runCatching {
             loadedProject = projectRepository.getProject(project.id)
             members = projectRepository.getMembers(project.id)
+            myTeamRoles = currentUserId
+                ?.let { runCatching { teamRepository.getMemberRoles(project.teamId, it) }.getOrNull() }
+                .orEmpty()
             profiles = members.associate { member ->
                 member.userId to (userRepository.getUserProfile(member.userId) ?: projectFallbackProfile(member.userId))
             }
-            board = if (loadedProject.githubRepoUrl != null) {
-                runCatching { projectRepository.getGithubPullRequests(project.id) }.getOrNull()
-            } else {
-                null
-            }
+            reposError = null
+            repos = runCatching { projectRepository.getGithubRepos(project.id) }
+                .onFailure { reposError = it.userMessage() }
+                .getOrDefault(emptyList())
+            val repoId = selectedRepoId?.takeIf { id -> repos.any { it.id == id } } ?: repos.firstOrNull()?.id
+            selectedRepoId = repoId
+            board = repoId?.let { runCatching { projectRepository.getGithubPullRequests(project.id, it) }.getOrNull() }
         }.onFailure { error = it.userMessage() }
         isLoading = false
     }
@@ -166,68 +181,46 @@ internal fun ColumnScope.ProjectWorkspaceContent(
                     },
                 )
 
-                ProjectTab.Members -> ProjectMembersPanel(
-                    members = members,
-                    profiles = profiles,
-                    canManage = canOwn,
-                    onAdd = { userId, role ->
-                        scope.launch {
-                            runCatching { projectRepository.addMember(project.id, userId, role) }
-                                .onSuccess { refreshKey++ }
-                                .onFailure { error = it.userMessage() }
-                        }
-                    },
-                    onRoleChange = { memberId, role ->
-                        scope.launch {
-                            runCatching { projectRepository.updateMemberRole(project.id, memberId, role) }
-                                .onSuccess { refreshKey++ }
-                                .onFailure { error = it.userMessage() }
-                        }
-                    },
-                    onRemove = { memberId ->
-                        scope.launch {
-                            runCatching { projectRepository.removeMember(project.id, memberId) }
-                                .onSuccess { refreshKey++ }
-                                .onFailure { error = it.userMessage() }
-                        }
-                    },
-                )
+                ProjectTab.Members -> ProjectMembersPanel(members = members, profiles = profiles)
 
                 ProjectTab.Github -> GithubBoardPanel(
-                    project = loadedProject,
+                    repos = repos,
+                    selectedRepoId = selectedRepoId,
                     board = board,
-                    canManage = canModify,
+                    reposError = reposError,
+                    canManage = canManageGithub,
+                    onSelectRepo = { repoId ->
+                        selectedRepoId = repoId
+                        refreshKey++
+                    },
                     onLink = { url ->
                         scope.launch {
-                            runCatching { projectRepository.linkGithubRepository(project.id, url) }
+                            runCatching { projectRepository.addGithubRepo(project.id, url) }
                                 .onSuccess {
-                                    loadedProject = it
+                                    selectedRepoId = it.id
                                     refreshKey++
-                                    onChanged()
                                 }
                                 .onFailure { error = it.userMessage() }
                         }
                     },
-                    onUnlink = {
+                    onUnlink = { repoId ->
                         scope.launch {
-                            runCatching { projectRepository.unlinkGithubRepository(project.id) }
-                                .onSuccess {
-                                    loadedProject = it
-                                    board = null
-                                    onChanged()
-                                }
+                            runCatching { projectRepository.removeGithubRepo(project.id, repoId) }
+                                .onSuccess { refreshKey++ }
                                 .onFailure { error = it.userMessage() }
                         }
                     },
                     onRefresh = { refreshKey++ },
                     onPullRequestClick = { summary ->
+                        val repoId = selectedRepoId ?: return@GithubBoardPanel
                         scope.launch {
                             isLoadingPullRequest = true
                             runCatching {
-                                val detail = projectRepository.getGithubPullRequest(project.id, summary.number)
-                                val files = projectRepository.getGithubPullRequestFiles(project.id, summary.number)
+                                val detail = projectRepository.getGithubPullRequest(project.id, repoId, summary.number)
+                                val files = projectRepository.getGithubPullRequestFiles(project.id, repoId, summary.number)
                                 detail to files
                             }.onSuccess { (detail, files) ->
+                                selectedPullRequestRepoId = repoId
                                 selectedPullRequest = detail
                                 selectedPullRequestFiles = files
                             }.onFailure { error = it.userMessage() }
@@ -248,7 +241,8 @@ internal fun ColumnScope.ProjectWorkspaceContent(
         }
     }
 
-    selectedPullRequest?.let { pullRequest ->
+    val pullRequestRepoId = selectedPullRequestRepoId
+    if (pullRequestRepoId != null) selectedPullRequest?.let { pullRequest ->
         GithubPullRequestDialog(
             pullRequest = pullRequest,
             files = selectedPullRequestFiles,
@@ -256,14 +250,14 @@ internal fun ColumnScope.ProjectWorkspaceContent(
             onDismiss = { selectedPullRequest = null },
             onApprove = {
                 scope.launch {
-                    runCatching { projectRepository.approveGithubPullRequest(project.id, pullRequest.number) }
+                    runCatching { projectRepository.approveGithubPullRequest(project.id, pullRequestRepoId, pullRequest.number) }
                         .onSuccess { refreshKey++; selectedPullRequest = null }
                         .onFailure { error = it.userMessage() }
                 }
             },
             onMerge = {
                 scope.launch {
-                    runCatching { projectRepository.mergeGithubPullRequest(project.id, pullRequest.number) }
+                    runCatching { projectRepository.mergeGithubPullRequest(project.id, pullRequestRepoId, pullRequest.number) }
                         .onSuccess { refreshKey++; selectedPullRequest = null }
                         .onFailure { error = it.userMessage() }
                 }
@@ -311,32 +305,9 @@ private fun ProjectOverviewPanel(
 }
 
 @Composable
-private fun ProjectMembersPanel(
-    members: List<ProjectMember>,
-    profiles: Map<Long, UserProfile>,
-    canManage: Boolean,
-    onAdd: (Long, ProjectRole) -> Unit,
-    onRoleChange: (Long, ProjectRole) -> Unit,
-    onRemove: (Long) -> Unit,
-) {
-    var userIdText by remember { mutableStateOf("") }
-    var newRole by remember { mutableStateOf(ProjectRole.Viewer) }
+private fun ProjectMembersPanel(members: List<ProjectMember>, profiles: Map<Long, UserProfile>) {
     PanelTitle("프로젝트 멤버 ${members.size}명")
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            userIdText,
-            { userIdText = it.filter(Char::isDigit) },
-            label = { Text("사용자 ID") },
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            enabled = canManage,
-        )
-        ProjectRoleSelector(newRole, canManage) { newRole = it }
-        Button(
-            onClick = { userIdText.toLongOrNull()?.let { onAdd(it, newRole) }; userIdText = "" },
-            enabled = canManage && userIdText.toLongOrNull() != null,
-        ) { Text("추가") }
-    }
+    Text("프로젝트 접근 권한은 팀 역할 정책으로 정해집니다.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Spacer(Modifier.height(16.dp))
     members.forEach { member ->
         val profile = profiles[member.userId]
@@ -346,8 +317,7 @@ private fun ProjectMembersPanel(
                     Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
                     Text(profile?.email?.ifBlank { "ID ${member.userId}" } ?: "ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
                 }
-                ProjectRoleSelector(member.role, canManage && member.role != ProjectRole.Owner) { onRoleChange(member.id, it) }
-                TextButton(onClick = { onRemove(member.id) }, enabled = canManage && member.role != ProjectRole.Owner) { Text("제거") }
+                Text(if (member.write) "쓰기 가능" else "읽기 전용", style = MaterialTheme.typography.labelMedium)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -355,29 +325,19 @@ private fun ProjectMembersPanel(
 }
 
 @Composable
-private fun ProjectRoleSelector(value: ProjectRole, enabled: Boolean, onSelected: (ProjectRole) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled) { Text(value.label()) }
-        DropdownMenu(expanded, { expanded = false }) {
-            listOf(ProjectRole.Editor, ProjectRole.Viewer).forEach { role ->
-                DropdownMenuItem(text = { Text(role.label()) }, onClick = { expanded = false; onSelected(role) })
-            }
-        }
-    }
-}
-
-@Composable
 private fun GithubBoardPanel(
-    project: Project,
+    repos: List<ProjectGithubRepo>,
+    selectedRepoId: Long?,
     board: GithubPullRequestBoard?,
+    reposError: String?,
     canManage: Boolean,
+    onSelectRepo: (Long) -> Unit,
     onLink: (String) -> Unit,
-    onUnlink: () -> Unit,
+    onUnlink: (Long) -> Unit,
     onRefresh: () -> Unit,
     onPullRequestClick: (GithubPullRequestSummary) -> Unit,
 ) {
-    var repositoryUrl by remember(project.id, project.githubRepoUrl) { mutableStateOf(project.githubRepoUrl.orEmpty()) }
+    var repositoryUrl by remember { mutableStateOf("") }
     PanelTitle("GitHub Pull Request 보드")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -389,15 +349,30 @@ private fun GithubBoardPanel(
             singleLine = true,
             enabled = canManage,
         )
-        if (project.githubRepoUrl == null) {
-            Button(onClick = { onLink(repositoryUrl.trim()) }, enabled = canManage && repositoryUrl.startsWith("https://github.com/")) { Text("연결") }
-        } else {
-            OutlinedButton(onClick = onUnlink, enabled = canManage) { Text("연결 해제") }
-            TextButton(onClick = onRefresh) { Text("새로고침") }
+        Button(
+            onClick = { onLink(repositoryUrl.trim()); repositoryUrl = "" },
+            enabled = canManage && repositoryUrl.startsWith("https://github.com/"),
+        ) { Text("연결") }
+    }
+    Spacer(Modifier.height(12.dp))
+    repos.forEach { repo ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val label = repo.githubRepoUrl.removePrefix("https://github.com/")
+            if (repo.id == selectedRepoId) Button(onClick = {}) { Text(label) }
+            else OutlinedButton(onClick = { onSelectRepo(repo.id) }) { Text(label) }
+            Spacer(Modifier.weight(1f))
+            if (repo.id == selectedRepoId) TextButton(onClick = onRefresh) { Text("새로고침") }
+            TextButton(onClick = { onUnlink(repo.id) }, enabled = canManage) { Text("연결 해제") }
         }
     }
     Spacer(Modifier.height(18.dp))
-    if (project.githubRepoUrl == null) {
+    if (reposError != null) {
+        // 조회 실패를 "연결된 저장소 없음"으로 보이지 않게 따로 안내하고 재시도할 수 있게 한다.
+        Text("연결된 저장소 목록을 불러오지 못했습니다. $reposError", color = MaterialTheme.colorScheme.error)
+        TextButton(onClick = onRefresh) { Text("다시 시도") }
+        return
+    }
+    if (repos.isEmpty()) {
         Text("저장소를 연결하면 Draft와 리뷰 중 PR을 여기서 확인하고 승인·머지할 수 있습니다.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         return
     }
@@ -465,7 +440,7 @@ private fun GithubPullRequestDialog(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("@${pullRequest.author} · ${pullRequest.state}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("머지 상태: ${pullRequest.mergeableState}", style = MaterialTheme.typography.bodySmall)
+                pullRequest.mergeableState?.let { Text("머지 상태: $it", style = MaterialTheme.typography.bodySmall) }
                 pullRequest.reviewDecision?.let { Text("리뷰: $it", style = MaterialTheme.typography.bodySmall) }
             }
             TextButton(onClick = { uriHandler.openUri(pullRequest.htmlUrl) }) { Text("GitHub에서 열기") }
@@ -514,13 +489,6 @@ private fun ProjectStatusBadge(status: ProjectStatus) {
             style = MaterialTheme.typography.labelMedium,
         )
     }
-}
-
-private fun ProjectRole.label(): String = when (this) {
-    ProjectRole.Owner -> "소유자"
-    ProjectRole.Editor -> "편집자"
-    ProjectRole.Viewer -> "보기 전용"
-    ProjectRole.Unknown -> "알 수 없음"
 }
 
 private fun projectFallbackProfile(userId: Long) = UserProfile(

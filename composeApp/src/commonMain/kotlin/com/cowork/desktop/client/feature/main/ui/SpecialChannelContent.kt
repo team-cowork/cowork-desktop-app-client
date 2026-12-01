@@ -222,10 +222,20 @@ private fun EditSharedAccountDialog(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text("취소") }
             Button(onClick = {
-                onSave(label.trim().ifBlank { null }, identifier.trim().ifBlank { null }, credential.ifBlank { null })
+                onSave(
+                    changedField(account.providerLabel, label),
+                    changedField(account.accountIdentifier, identifier),
+                    credential.ifBlank { null },
+                )
             }) { Text("저장") }
         }
     }
+}
+
+/** 바뀌지 않은 필드는 null(생략)로 기존 값을 유지하고, 사용자가 직접 비운 필드는 빈 문자열로 보내 지운다. */
+private fun changedField(original: String?, edited: String): String? {
+    val value = edited.trim()
+    return if (value == original.orEmpty()) null else value
 }
 
 @Composable

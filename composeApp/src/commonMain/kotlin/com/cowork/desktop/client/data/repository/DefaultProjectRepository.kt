@@ -7,8 +7,8 @@ import com.cowork.desktop.client.domain.model.GithubPullRequest
 import com.cowork.desktop.client.domain.model.GithubPullRequestBoard
 import com.cowork.desktop.client.domain.model.GithubPullRequestFile
 import com.cowork.desktop.client.domain.model.Project
+import com.cowork.desktop.client.domain.model.ProjectGithubRepo
 import com.cowork.desktop.client.domain.model.ProjectMember
-import com.cowork.desktop.client.domain.model.ProjectRole
 
 class DefaultProjectRepository(
     private val authRepository: AuthRepository,
@@ -42,35 +42,29 @@ class DefaultProjectRepository(
     override suspend fun getMembers(projectId: Long): List<ProjectMember> =
         authorized { projectApi.getMembers(it, projectId) }
 
-    override suspend fun addMember(projectId: Long, userId: Long, role: ProjectRole): ProjectMember =
-        authorized { projectApi.addMember(it, projectId, userId, role) }
+    override suspend fun getGithubRepos(projectId: Long): List<ProjectGithubRepo> =
+        authorized { projectApi.getGithubRepos(it, projectId) }
 
-    override suspend fun removeMember(projectId: Long, memberId: Long) =
-        authorized { projectApi.removeMember(it, projectId, memberId) }
+    override suspend fun addGithubRepo(projectId: Long, repositoryUrl: String): ProjectGithubRepo =
+        authorized { projectApi.addGithubRepo(it, projectId, repositoryUrl) }
 
-    override suspend fun updateMemberRole(projectId: Long, memberId: Long, role: ProjectRole): ProjectMember =
-        authorized { projectApi.updateMemberRole(it, projectId, memberId, role) }
+    override suspend fun removeGithubRepo(projectId: Long, repoId: Long) =
+        authorized { projectApi.removeGithubRepo(it, projectId, repoId) }
 
-    override suspend fun linkGithubRepository(projectId: Long, repositoryUrl: String): Project =
-        authorized { projectApi.linkGithubRepository(it, projectId, repositoryUrl) }
+    override suspend fun getGithubPullRequests(projectId: Long, repoId: Long): GithubPullRequestBoard =
+        authorized { projectApi.getGithubPullRequests(it, projectId, repoId) }
 
-    override suspend fun unlinkGithubRepository(projectId: Long): Project =
-        authorized { projectApi.unlinkGithubRepository(it, projectId) }
+    override suspend fun getGithubPullRequest(projectId: Long, repoId: Long, prNumber: Int): GithubPullRequest =
+        authorized { projectApi.getGithubPullRequest(it, projectId, repoId, prNumber) }
 
-    override suspend fun getGithubPullRequests(projectId: Long): GithubPullRequestBoard =
-        authorized { projectApi.getGithubPullRequests(it, projectId) }
+    override suspend fun getGithubPullRequestFiles(projectId: Long, repoId: Long, prNumber: Int): List<GithubPullRequestFile> =
+        authorized { projectApi.getGithubPullRequestFiles(it, projectId, repoId, prNumber) }
 
-    override suspend fun getGithubPullRequest(projectId: Long, prNumber: Int): GithubPullRequest =
-        authorized { projectApi.getGithubPullRequest(it, projectId, prNumber) }
+    override suspend fun mergeGithubPullRequest(projectId: Long, repoId: Long, prNumber: Int): GithubMergeResult =
+        authorized { projectApi.mergeGithubPullRequest(it, projectId, repoId, prNumber) }
 
-    override suspend fun getGithubPullRequestFiles(projectId: Long, prNumber: Int): List<GithubPullRequestFile> =
-        authorized { projectApi.getGithubPullRequestFiles(it, projectId, prNumber) }
-
-    override suspend fun mergeGithubPullRequest(projectId: Long, prNumber: Int): GithubMergeResult =
-        authorized { projectApi.mergeGithubPullRequest(it, projectId, prNumber) }
-
-    override suspend fun approveGithubPullRequest(projectId: Long, prNumber: Int): GithubApproveResult =
-        authorized { projectApi.approveGithubPullRequest(it, projectId, prNumber) }
+    override suspend fun approveGithubPullRequest(projectId: Long, repoId: Long, prNumber: Int): GithubApproveResult =
+        authorized { projectApi.approveGithubPullRequest(it, projectId, repoId, prNumber) }
 
     override suspend fun reorderProjects(teamId: Long, orderedProjectIds: List<Long>): List<Project> =
         authorized { projectApi.reorderProjects(it, teamId, orderedProjectIds) }
