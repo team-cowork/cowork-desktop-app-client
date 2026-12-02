@@ -2,12 +2,14 @@ package com.cowork.desktop.client.feature.auth
 
 import com.cowork.desktop.client.config.AppConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import java.awt.Desktop
 import java.net.URI
 
 object DesktopOAuthCallbackRegistry {
     private val lock = Any()
     private var pendingCallback: CompletableDeferred<URI>? = null
+    internal val consentRequests = Channel<String>(capacity = 16)
 
     /** 새 로그인 단계를 시작한다. 대기자가 없을 때 온 callback은 state가 달라 쓸 수 없으므로 보관하지 않는다. */
     fun prepareForCallback(): CompletableDeferred<URI> = synchronized(lock) {
@@ -22,10 +24,10 @@ object DesktopOAuthCallbackRegistry {
     }
 
     fun acceptLaunchArgs(args: Array<String>) {
-        args.asSequence()
-            .mapNotNull { runCatching { URI(it) }.getOrNull() }
-            .firstOrNull(::isCoworkOAuthCallback)
-            ?.let(::acceptCallback)
+        for (arg in args) {
+            val uri = runCatching { URI(arg) }.getOrNull() ?: continue
+            if (dispatchUri(uri)) break
+        }
     }
 
     fun installOpenUriHandler() {
@@ -36,9 +38,14 @@ object DesktopOAuthCallbackRegistry {
             if (!desktop.isSupported(Desktop.Action.APP_OPEN_URI)) return
 
             desktop.setOpenURIHandler { event ->
-                acceptCallback(event.uri)
+                dispatchUri(event.uri)
             }
         }
+    }
+
+    internal fun dispatchUri(uri: URI): Boolean {
+        val requestId = parseConsentRequestId(uri)
+        return if (requestId != null) consentRequests.trySend(requestId).isSuccess else acceptCallback(uri)
     }
 
     fun acceptCallback(uri: URI): Boolean {

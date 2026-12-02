@@ -42,6 +42,7 @@ import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
 import com.cowork.desktop.client.data.local.LayoutPreferenceStorage
 import com.cowork.desktop.client.data.network.ConnectivityMonitor
 import com.cowork.desktop.client.data.remote.ChatSocket
+import com.cowork.desktop.client.data.remote.OAuthConsentApi
 import com.cowork.desktop.client.data.repository.AuthRepository
 import com.cowork.desktop.client.data.repository.ChannelRepository
 import com.cowork.desktop.client.data.repository.ChatRepository
@@ -55,9 +56,13 @@ import com.cowork.desktop.client.data.repository.WebhookRepository
 import com.cowork.desktop.client.di.commonModule
 import com.cowork.desktop.client.di.jvmModule
 import com.cowork.desktop.client.feature.auth.DesktopOAuthCallbackRegistry
+import com.cowork.desktop.client.feature.auth.OAuthConsentOverlay
 import com.cowork.desktop.client.feature.auth.OAuthLauncher
+import com.cowork.desktop.client.feature.auth.WindowsCoworkProtocol
 import com.cowork.desktop.client.navigation.DefaultRootComponent
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.core.context.startKoin
 import java.awt.Dimension
 import java.awt.Frame
@@ -75,6 +80,7 @@ fun main(args: Array<String>) {
     val koin = startKoin {
         modules(commonModule, jvmModule)
     }.koin
+    val consentApi = OAuthConsentApi(koin.get<HttpClient>())
 
     val lifecycle = LifecycleRegistry()
     lateinit var root: DefaultRootComponent
@@ -107,6 +113,7 @@ fun main(args: Array<String>) {
         val closeApp = {
             lifecycle.destroy()
             koin.get<ConnectivityMonitor>().close()
+            consentApi.close()
             koin.get<HttpClient>().close()
             exitApplication()
         }
@@ -133,12 +140,20 @@ fun main(args: Array<String>) {
                     }
                 }
             }
+            LaunchedEffect(Unit) {
+                withContext(Dispatchers.IO) { WindowsCoworkProtocol.register() }
+            }
 
             AppWindowChrome(
                 isMacOs = isMacOs,
                 onClose = closeApp,
             ) {
-                App(root)
+                App(root) {
+                    OAuthConsentOverlay(root, koin.get<AuthRepository>(), consentApi) {
+                        window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                        window.toFront()
+                    }
+                }
             }
         }
     }

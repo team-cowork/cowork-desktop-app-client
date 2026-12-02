@@ -81,6 +81,8 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "cowork"
             packageVersion = coworkAppVersion
+            // Windows 패키지에서도 기존 로그인용 루프백 콜백 서버를 실행한다.
+            modules("jdk.httpserver")
 
             macOS {
                 iconFile.set(project.file("icons/AppIcon.icns"))

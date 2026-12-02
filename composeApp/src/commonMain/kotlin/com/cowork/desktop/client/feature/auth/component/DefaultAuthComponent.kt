@@ -3,8 +3,8 @@ package com.cowork.desktop.client.feature.auth.component
 import com.arkivanov.decompose.ComponentContext
 import com.arkivanov.essenty.lifecycle.doOnDestroy
 import com.arkivanov.mvikotlin.core.instancekeeper.getStore
+import com.arkivanov.mvikotlin.core.rx.observer
 import com.arkivanov.mvikotlin.core.store.StoreFactory
-import com.arkivanov.mvikotlin.extensions.coroutines.labels
 import com.arkivanov.mvikotlin.extensions.coroutines.stateFlow
 import com.cowork.desktop.client.data.repository.AuthRepository
 import com.cowork.desktop.client.feature.auth.OAuthLauncher
@@ -24,6 +24,7 @@ class DefaultAuthComponent(
     authRepository: AuthRepository,
     oAuthLauncher: OAuthLauncher,
     private val onAuthenticated: () -> Unit,
+    restoreSession: Boolean = true,
 ) : AuthComponent, ComponentContext by componentContext {
 
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
@@ -36,16 +37,17 @@ class DefaultAuthComponent(
     override val state: StateFlow<AuthStore.State> = store.stateFlow(scope)
 
     init {
-        lifecycle.doOnDestroy { scope.cancel() }
-
-        scope.launch {
-            store.labels.collect { label ->
-                when (label) {
-                    AuthStore.Label.Authenticated -> onAuthenticated()
-                    AuthStore.Label.SignedOut -> Unit
-                }
+        val labels = store.labels(observer { label ->
+            if (label == AuthStore.Label.Authenticated) {
+                // 저장된 세션으로 시작할 때도 루트 스택이 만들어진 다음 화면을 전환한다.
+                scope.launch(Dispatchers.Main) { onAuthenticated() }
             }
+        })
+        lifecycle.doOnDestroy {
+            labels.dispose()
+            scope.cancel()
         }
+        if (restoreSession) store.accept(AuthStore.Intent.RestoreSession)
     }
 
     override fun onLoginClick() = store.accept(AuthStore.Intent.Login)

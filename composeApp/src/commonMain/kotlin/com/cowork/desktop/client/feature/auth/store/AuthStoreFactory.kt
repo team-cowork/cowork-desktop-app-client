@@ -1,6 +1,5 @@
 package com.cowork.desktop.client.feature.auth.store
 
-import com.arkivanov.mvikotlin.core.store.SimpleBootstrapper
 import com.arkivanov.mvikotlin.core.store.Store
 import com.arkivanov.mvikotlin.core.store.StoreFactory
 import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
@@ -22,14 +21,13 @@ class AuthStoreFactory(
         object : AuthStore, Store<Intent, State, Label> by storeFactory.create(
             name = "AuthStore",
             initialState = State(),
-            bootstrapper = SimpleBootstrapper(Unit),
             executorFactory = { Executor() },
             reducer = AuthReducer,
         ) {}
 
     private inner class Executor : CoroutineExecutor<Intent, Unit, State, Msg, Label>() {
 
-        override fun executeAction(action: Unit) {
+        private fun restoreSession() {
             scope.launch {
                 val tokens = authRepository.getStoredTokens()
                 if (tokens != null) {
@@ -40,6 +38,7 @@ class AuthStoreFactory(
 
         override fun executeIntent(intent: Intent) {
             when (intent) {
+                Intent.RestoreSession -> restoreSession()
                 is Intent.Login -> login()
                 is Intent.SignOut -> signOut()
             }
