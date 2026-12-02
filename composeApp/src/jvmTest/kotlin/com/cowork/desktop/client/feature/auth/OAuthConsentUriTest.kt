@@ -8,6 +8,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class OAuthConsentUriTest {
     @Test
@@ -21,11 +22,29 @@ class OAuthConsentUriTest {
             val callbackUri = URI(
                 "cowork://${AppConfig.DESKTOP_OAUTH_CALLBACK_HOST}${AppConfig.DESKTOP_OAUTH_CALLBACK_PATH}?state=s&code=c",
             )
-            DesktopOAuthCallbackRegistry.acceptLaunchArgs(arrayOf(callbackUri.toString()))
+            DesktopOAuthCallbackRegistry.acceptLaunchArgs(arrayOf(callbackUri.toString(), consentUri)) {
+                error("The existing login callback must not be forwarded")
+            }
             assertEquals(callbackUri, runBlocking { withTimeout(1_000) { callback.await() } })
             assertNull(DesktopOAuthCallbackRegistry.consentRequests.tryReceive().getOrNull())
         } finally {
             DesktopOAuthCallbackRegistry.cancel(callback)
+            DesktopOAuthCallbackRegistry.dismissConsent(id)
+        }
+    }
+
+    @Test
+    fun `an open consent is reused until it is dismissed`() {
+        try {
+            assertTrue(DesktopOAuthCallbackRegistry.offerConsent(id))
+            assertEquals(id, DesktopOAuthCallbackRegistry.consentRequests.tryReceive().getOrNull())
+            assertTrue(DesktopOAuthCallbackRegistry.offerConsent(id))
+            assertNull(DesktopOAuthCallbackRegistry.consentRequests.tryReceive().getOrNull())
+            DesktopOAuthCallbackRegistry.dismissConsent(id)
+            assertTrue(DesktopOAuthCallbackRegistry.offerConsent(id))
+            assertEquals(id, DesktopOAuthCallbackRegistry.consentRequests.tryReceive().getOrNull())
+        } finally {
+            DesktopOAuthCallbackRegistry.dismissConsent(id)
         }
     }
 

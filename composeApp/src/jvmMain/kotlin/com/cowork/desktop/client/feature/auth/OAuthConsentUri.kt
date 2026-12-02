@@ -4,7 +4,7 @@ import com.cowork.desktop.client.config.AppConfig
 import java.net.URI
 
 // 인가 서버가 동의 요청 ID를 32바이트의 소문자 16진수로 발급한다.
-private val consentQuery = Regex("request=([a-f0-9]{64})")
+internal val consentRequestIdPattern = Regex("[a-f0-9]{64}")
 
 internal fun parseConsentRequestId(uri: URI): String? {
     if (uri.scheme != AppConfig.DESKTOP_OAUTH_SCHEME ||
@@ -13,7 +13,9 @@ internal fun parseConsentRequestId(uri: URI): String? {
         uri.rawFragment != null
     ) return null
 
-    return uri.rawQuery?.let(consentQuery::matchEntire)?.groupValues?.get(1)
+    val query = uri.rawQuery ?: return null
+    if (!query.startsWith("request=")) return null
+    return query.removePrefix("request=").takeIf(consentRequestIdPattern::matches)
 }
 
 internal fun consentBrowserRedirect(raw: String): URI? {

@@ -48,10 +48,14 @@ internal fun OAuthConsentOverlay(
     }
     val requestId = pendingId ?: return
     val stack by root.childStack.subscribeAsState()
+    val dismiss = {
+        DesktopOAuthCallbackRegistry.dismissConsent(requestId)
+        pendingId = null
+    }
 
     if (stack.active.instance is RootComponent.Child.Auth) {
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.BottomCenter) {
-            Snackbar(action = { TextButton(onClick = { pendingId = null }) { Text("닫기") } }) {
+            Snackbar(action = { TextButton(onClick = dismiss) { Text("닫기") } }) {
                 Text("로그인하면 앱 연결 요청을 확인할 수 있습니다.")
             }
         }
@@ -60,7 +64,7 @@ internal fun OAuthConsentOverlay(
         OAuthConsentDialog(
             session = session,
             onSignInRequired = root::requireSignInForConsent,
-            onClose = { pendingId = null },
+            onClose = dismiss,
         )
     }
 }

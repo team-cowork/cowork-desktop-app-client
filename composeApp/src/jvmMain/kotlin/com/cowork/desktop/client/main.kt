@@ -58,10 +58,13 @@ import com.cowork.desktop.client.di.jvmModule
 import com.cowork.desktop.client.feature.auth.DesktopOAuthCallbackRegistry
 import com.cowork.desktop.client.feature.auth.OAuthConsentOverlay
 import com.cowork.desktop.client.feature.auth.OAuthLauncher
+import com.cowork.desktop.client.feature.auth.WindowsConsentMailbox
 import com.cowork.desktop.client.feature.auth.WindowsCoworkProtocol
 import com.cowork.desktop.client.navigation.DefaultRootComponent
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.koin.core.context.startKoin
 import java.awt.Dimension
@@ -69,10 +72,25 @@ import java.awt.Frame
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
 
-@OptIn(ExperimentalComposeUiApi::class) // WindowDecoration.Undecorated(resizerThickness)
 fun main(args: Array<String>) {
-    DesktopOAuthCallbackRegistry.acceptLaunchArgs(args)
+    WindowsConsentMailbox.openWindows().use { mailbox ->
+        var handledByMailbox = false
+        DesktopOAuthCallbackRegistry.acceptLaunchArgs(args) { requestId ->
+            val delivery = mailbox?.route(requestId)
+            if (delivery == WindowsConsentMailbox.Delivery.Rejected) WindowsConsentMailbox.logRejected()
+            handledByMailbox = delivery == WindowsConsentMailbox.Delivery.Forwarded ||
+                delivery == WindowsConsentMailbox.Delivery.Rejected
+            handledByMailbox || DesktopOAuthCallbackRegistry.offerConsent(requestId)
+        }
+        if (!handledByMailbox) {
+            mailbox?.reserveReceiver()
+            runDesktopApp(mailbox)
+        }
+    }
+}
 
+@OptIn(ExperimentalComposeUiApi::class) // WindowDecoration.Undecorated(resizerThickness)
+private fun runDesktopApp(mailbox: WindowsConsentMailbox?) {
     val isMacOs = System.getProperty("os.name")
         .lowercase()
         .contains("mac")
@@ -128,6 +146,10 @@ fun main(args: Array<String>) {
         ) {
             // LocalWindowInfo가 Window 안에서만 제공되므로 여기서 호출
             LifecycleController(lifecycle, windowState)
+            val showConsentWindow = {
+                window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
+                window.toFront()
+            }
 
             LaunchedEffect(Unit) {
                 DesktopOAuthCallbackRegistry.installOpenUriHandler()
@@ -143,16 +165,24 @@ fun main(args: Array<String>) {
             LaunchedEffect(Unit) {
                 withContext(Dispatchers.IO) { WindowsCoworkProtocol.register() }
             }
+            LaunchedEffect(mailbox) {
+                if (mailbox != null) {
+                    while (isActive) {
+                        val received = withContext(Dispatchers.IO) {
+                            mailbox.receive(DesktopOAuthCallbackRegistry::offerConsent)
+                        }
+                        if (received) showConsentWindow()
+                        delay(250)
+                    }
+                }
+            }
 
             AppWindowChrome(
                 isMacOs = isMacOs,
                 onClose = closeApp,
             ) {
                 App(root) {
-                    OAuthConsentOverlay(root, koin.get<AuthRepository>(), consentApi) {
-                        window.extendedState = window.extendedState and Frame.ICONIFIED.inv()
-                        window.toFront()
-                    }
+                    OAuthConsentOverlay(root, koin.get<AuthRepository>(), consentApi, showConsentWindow)
                 }
             }
         }
