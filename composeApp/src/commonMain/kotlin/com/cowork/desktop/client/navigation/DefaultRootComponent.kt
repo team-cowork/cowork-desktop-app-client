@@ -48,22 +48,27 @@ class DefaultRootComponent(
     private val stack = childStack(
         source = navigation,
         serializer = Config.serializer(),
-        initialConfiguration = Config.Auth,
+        initialConfiguration = Config.Auth(),
         handleBackButton = true,
         childFactory = ::createChild,
     )
 
     override val childStack: Value<ChildStack<*, Child>> = stack
 
+    internal fun requireSignInForConsent() {
+        navigation.replaceAll(Config.Auth(restoreSession = false))
+    }
+
     private fun createChild(config: Config, context: ComponentContext): Child =
         when (config) {
-            Config.Auth -> Child.Auth(
+            is Config.Auth -> Child.Auth(
                 DefaultAuthComponent(
                     componentContext = context,
                     storeFactory = storeFactory,
                     authRepository = authRepository,
                     oAuthLauncher = oAuthLauncher,
                     onAuthenticated = { navigation.replaceAll(Config.Main) },
+                    restoreSession = config.restoreSession,
                 )
             )
             Config.Main -> Child.Main(
@@ -82,14 +87,14 @@ class DefaultRootComponent(
                     meetingNoteRepository = meetingNoteRepository,
                     chatSocket = chatSocket,
                     layoutPreferenceStorage = layoutPreferenceStorage,
-                    onSignedOut = { navigation.replaceAll(Config.Auth) },
+                    onSignedOut = { navigation.replaceAll(Config.Auth()) },
                 )
             )
         }
 
     @Serializable
     private sealed interface Config {
-        @Serializable data object Auth : Config
+        @Serializable data class Auth(val restoreSession: Boolean = true) : Config
         @Serializable data object Main : Config
     }
 }

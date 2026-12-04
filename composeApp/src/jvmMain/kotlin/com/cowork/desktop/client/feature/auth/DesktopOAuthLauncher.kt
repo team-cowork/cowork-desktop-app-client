@@ -94,7 +94,7 @@ internal fun parseCallback(rawQuery: String?, expectedState: String): OAuthCallb
     }
 }
 
-private fun openSystemBrowser(url: String) {
+internal fun openSystemBrowser(url: String) {
     val opened = runCatching {
         if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
             Desktop.getDesktop().browse(URI(url))

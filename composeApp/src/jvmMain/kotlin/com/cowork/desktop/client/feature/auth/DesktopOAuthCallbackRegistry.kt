@@ -2,12 +2,15 @@ package com.cowork.desktop.client.feature.auth
 
 import com.cowork.desktop.client.config.AppConfig
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import java.awt.Desktop
 import java.net.URI
 
 object DesktopOAuthCallbackRegistry {
     private val lock = Any()
     private var pendingCallback: CompletableDeferred<URI>? = null
+    private val pendingConsentIds = mutableSetOf<String>()
+    internal val consentRequests = Channel<String>(capacity = 16)
 
     /** 새 로그인 단계를 시작한다. 대기자가 없을 때 온 callback은 state가 달라 쓸 수 없으므로 보관하지 않는다. */
     fun prepareForCallback(): CompletableDeferred<URI> = synchronized(lock) {
@@ -21,11 +24,23 @@ object DesktopOAuthCallbackRegistry {
         deferred.cancel()
     }
 
-    fun acceptLaunchArgs(args: Array<String>) {
-        args.asSequence()
-            .mapNotNull { runCatching { URI(it) }.getOrNull() }
-            .firstOrNull(::isCoworkOAuthCallback)
-            ?.let(::acceptCallback)
+    internal fun acceptLaunchArgs(args: Array<String>, onConsent: (String) -> Boolean = ::offerConsent) {
+        for (arg in args) {
+            val uri = runCatching { URI(arg) }.getOrNull() ?: continue
+            val requestId = parseConsentRequestId(uri)
+            if (requestId?.let(onConsent) ?: acceptCallback(uri)) break
+        }
+    }
+
+    internal fun offerConsent(requestId: String): Boolean = synchronized(pendingConsentIds) {
+        if (!pendingConsentIds.add(requestId)) return@synchronized true
+        if (consentRequests.trySend(requestId).isSuccess) return@synchronized true
+        pendingConsentIds.remove(requestId)
+        false
+    }
+
+    internal fun dismissConsent(requestId: String) {
+        synchronized(pendingConsentIds) { pendingConsentIds.remove(requestId) }
     }
 
     fun installOpenUriHandler() {
@@ -36,9 +51,14 @@ object DesktopOAuthCallbackRegistry {
             if (!desktop.isSupported(Desktop.Action.APP_OPEN_URI)) return
 
             desktop.setOpenURIHandler { event ->
-                acceptCallback(event.uri)
+                dispatchUri(event.uri)
             }
         }
+    }
+
+    internal fun dispatchUri(uri: URI): Boolean {
+        val requestId = parseConsentRequestId(uri)
+        return requestId?.let(::offerConsent) ?: acceptCallback(uri)
     }
 
     fun acceptCallback(uri: URI): Boolean {

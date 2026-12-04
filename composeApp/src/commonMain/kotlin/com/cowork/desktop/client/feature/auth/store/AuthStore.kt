@@ -8,6 +8,7 @@ import com.cowork.desktop.client.feature.auth.store.AuthStore.State
 interface AuthStore : Store<Intent, State, Label> {
 
     sealed interface Intent {
+        data object RestoreSession : Intent
         data object Login : Intent
         data object SignOut : Intent
     }
