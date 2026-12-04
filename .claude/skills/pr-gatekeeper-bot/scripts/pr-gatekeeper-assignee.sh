@@ -32,13 +32,13 @@ ranking=$(git log --no-merges --format='@%H %ae' --numstat "$base..$head" -- \
 echo "Work by author (lines changed, commits):" >&2
 awk '{ printf "  %s: %d lines, %d commits\n", $4, $1, $2 }' <<<"$ranking" >&2
 
-login_of() { gh api "repos/$repo/commits/$1" --jq '.author.login // empty' 2>/dev/null || true; }
+login_of() { gh api "repos/$repo/commits/$1" --jq '.author.login // empty'; }
 
 rows=()
 while IFS= read -r row; do rows+=("$row"); done <<<"$ranking"
 for i in "${!rows[@]}"; do
     read -r lines commits sha email <<<"${rows[$i]}"
-    login=$(login_of "$sha")
+    login=$(login_of "$sha") || skip "could not look up commit $sha on GitHub"
     [ -n "$login" ] || skip "the top author $email is not linked to a GitHub account"
     if [[ "$login" == *"[bot]" ]]; then
         echo "Skipping bot author $login" >&2
@@ -48,7 +48,7 @@ for i in "${!rows[@]}"; do
     for other in "${rows[@]:$((i + 1))}"; do
         read -r other_lines other_commits other_sha other_email <<<"$other"
         [ "$other_lines $other_commits" = "$lines $commits" ] || break
-        other_login=$(login_of "$other_sha")
+        other_login=$(login_of "$other_sha") || skip "could not look up commit $other_sha on GitHub"
         [[ "$other_login" == *"[bot]" ]] && continue
         skip "$email and $other_email did the same amount of work"
     done
