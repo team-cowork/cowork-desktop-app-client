@@ -5,6 +5,14 @@ data class ChatAttachment(
     val size: Long,
     val mimeType: String,
     val objectKey: String? = null,
+    val spoiler: Boolean = false,
+)
+
+/** 웹훅이 보낸 메시지는 authorId가 null이고 이 정보로 작성자를 표시한다. */
+data class WebhookAuthor(
+    val id: Long,
+    val name: String,
+    val avatarUrl: String?,
 )
 
 data class ChatReaction(
@@ -15,10 +23,11 @@ data class ChatReaction(
 
 data class MentionedChatMessage(
     val id: String,
-    val authorId: Long,
+    val authorId: Long?,
     val content: String,
     val type: MessageType,
     val createdAt: String?,
+    val webhook: WebhookAuthor? = null,
 )
 
 data class ChatFileUpload(
@@ -64,13 +73,15 @@ data class ChatMessageSearchQuery(
 data class ChatMessageSearchItem(
     val messageId: String,
     val channelId: Long,
-    val authorId: Long,
+    val authorId: Long?,
     val content: String,
     val highlights: List<String>,
     val type: MessageType,
     val hasAttachments: Boolean,
     val isPinned: Boolean,
     val createdAt: String,
+    val webhook: WebhookAuthor? = null,
+    val attachments: List<ChatAttachment> = emptyList(),
 )
 
 data class ChatMessageSearchPage(
@@ -87,8 +98,9 @@ data class DirectMessageConversation(
 
 data class DirectMessagePreview(
     val messageId: String,
-    val authorId: Long,
+    val authorId: Long?,
     val content: String,
     val type: MessageType,
     val createdAt: String,
+    val webhook: WebhookAuthor? = null,
 )

@@ -7,6 +7,7 @@ import io.ktor.client.request.HttpRequestData
 import io.ktor.client.request.HttpResponseData
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpProtocolVersion
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
@@ -26,7 +27,7 @@ class FakeHttpEngine(
     @InternalAPI
     override suspend fun execute(data: HttpRequestData): HttpResponseData {
         val body = (data.body as? OutgoingContent.ByteArrayContent)?.bytes()?.decodeToString().orEmpty()
-        val request = RecordedRequest(data.url.toString(), data.headers, body)
+        val request = RecordedRequest(data.url.toString(), data.headers, body, data.method)
         requests += request
         val response = handler(request)
         return HttpResponseData(
@@ -40,7 +41,7 @@ class FakeHttpEngine(
     }
 }
 
-data class RecordedRequest(val url: String, val headers: Headers, val body: String)
+data class RecordedRequest(val url: String, val headers: Headers, val body: String, val method: HttpMethod)
 
 data class FakeResponse(
     val status: HttpStatusCode,

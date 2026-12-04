@@ -19,15 +19,14 @@ data class ApiResponse<T>(
 )
 
 /**
- * Decodes both gateway responses wrapped in `{ status, code, message, data }`
+ * Decodes gateway responses wrapped in `{ code, message, data }`
  * and raw service responses. Some environments bypass the gateway response
  * advice for larger project/channel payloads.
  */
 internal suspend inline fun <reified T> HttpResponse.bodyPayload(): T {
     val response = body<JsonElement>()
     val wrapper = (response as? JsonObject)?.takeIf {
-        it.containsKey("status") &&
-            it.containsKey("code") &&
+        it.containsKey("code") &&
             it.containsKey("message") &&
             it.containsKey("data")
     }

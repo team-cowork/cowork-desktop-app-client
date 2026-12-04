@@ -14,6 +14,7 @@ import com.cowork.desktop.client.domain.model.DirectMessageConversation
 import com.cowork.desktop.client.domain.model.DirectMessagePreview
 import com.cowork.desktop.client.domain.model.MentionedChatMessage
 import com.cowork.desktop.client.domain.model.MessageType
+import com.cowork.desktop.client.domain.model.WebhookAuthor
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
@@ -43,18 +44,23 @@ class ChatApi(
     private val client: HttpClient,
     private val baseUrl: String,
 ) {
+    /** 서버는 페이지 크기를 받지 않고 한 번에 최대 [MESSAGE_PAGE_SIZE]개를 준다. threadId가 없으면 스레드 밖 채널 메시지만 온다. */
     suspend fun getMessages(
         accessToken: String,
         channelId: Long,
-        before: String?,
-        limit: Int,
+        before: String? = null,
+        after: String? = null,
+        around: String? = null,
         parentMessageId: String? = null,
+        threadId: Long? = null,
     ): List<ChatMessage> =
         client.get("$baseUrl/channels/$channelId/messages") {
             bearerAuth(accessToken)
             before?.let { parameter("before", it) }
-            parameter("limit", limit)
+            after?.let { parameter("after", it) }
+            around?.let { parameter("around", it) }
             parentMessageId?.let { parameter("parentMessageId", it) }
+            threadId?.let { parameter("threadId", it) }
         }.bodyPayload<List<MessageResponse>>().map(MessageResponse::toDomain)
 
     suspend fun sendMessage(
@@ -66,7 +72,10 @@ class ChatApi(
         attachments: List<ChatAttachment> = emptyList(),
         parentMessageId: String? = null,
         clientMessageId: String? = null,
+        threadId: Long? = null,
     ) {
+        // 서버는 첨부 메시지의 재시도 키로 clientMessageId를 요구한다.
+        require(attachments.isEmpty() || clientMessageId != null) { "첨부 메시지에는 clientMessageId가 필요합니다." }
         client.post("$baseUrl/channels/$channelId/messages") {
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
@@ -79,10 +88,12 @@ class ChatApi(
                     attachments = attachments.map {
                         AttachmentRequest(
                             objectKey = requireNotNull(it.objectKey) { "업로드 완료 확인이 필요합니다." },
+                            spoiler = it.spoiler,
                         )
                     },
                     parentMessageId = parentMessageId,
                     clientMessageId = clientMessageId,
+                    threadId = threadId,
                 ),
             )
         }
@@ -292,10 +303,11 @@ class ChatApi(
         val attachments: List<AttachmentRequest> = emptyList(),
         val parentMessageId: String? = null,
         val clientMessageId: String? = null,
+        val threadId: Long? = null,
     )
 
     @Serializable
-    private data class AttachmentRequest(val objectKey: String)
+    private data class AttachmentRequest(val objectKey: String, val spoiler: Boolean = false)
 
     @Serializable
     private data class FileUploadUrlRequest(
@@ -395,11 +407,13 @@ class ChatApi(
     private data class SearchMessageResponse(
         val messageId: String,
         val channelId: Long,
-        val authorId: Long,
+        val authorId: Long? = null,
+        val webhook: WebhookAuthorResponse? = null,
         val content: String,
         val highlight: List<String> = emptyList(),
         val type: String,
         val hasAttachments: Boolean,
+        val attachments: List<AttachmentResponse> = emptyList(),
         val isPinned: Boolean,
         val createdAt: String,
     ) {
@@ -413,6 +427,8 @@ class ChatApi(
             hasAttachments = hasAttachments,
             isPinned = isPinned,
             createdAt = createdAt,
+            webhook = webhook?.toDomain(),
+            attachments = attachments.map(AttachmentResponse::toDomain),
         )
     }
 
@@ -450,7 +466,8 @@ class ChatApi(
     @Serializable
     private data class DmLastMessageResponse(
         val messageId: String,
-        val authorId: Long,
+        val authorId: Long? = null,
+        val webhook: WebhookAuthorResponse? = null,
         val content: String,
         val type: String,
         val createdAt: String,
@@ -461,6 +478,7 @@ class ChatApi(
             content = content,
             type = type.toMessageType(),
             createdAt = createdAt,
+            webhook = webhook?.toDomain(),
         )
     }
 
@@ -472,9 +490,11 @@ class ChatApi(
         val teamId: Long? = null,
         val projectId: Long? = null,
         val channelId: Long,
-        val authorId: Long,
+        val authorId: Long? = null,
+        val webhook: WebhookAuthorResponse? = null,
         val content: String,
         val parentMessageId: String? = null,
+        val threadId: Long? = null,
         val type: String = "TEXT",
         val attachments: List<AttachmentResponse> = emptyList(),
         val reactions: List<ReactionResponse> = emptyList(),
@@ -500,6 +520,7 @@ class ChatApi(
                 authorId = authorId,
                 content = content,
                 parentMessageId = parentMessageId,
+                threadId = threadId,
                 type = type.toMessageType(),
                 fileUrl = null,
                 fileName = fileName ?: firstAttachment?.name,
@@ -513,6 +534,7 @@ class ChatApi(
                 mentions = mentions,
                 mentionedMessage = mentionedMessage?.toDomain(),
                 updatedAt = updatedAt,
+                webhook = webhook?.toDomain(),
             )
         }
     }
@@ -523,8 +545,18 @@ class ChatApi(
         val size: Long,
         val mimeType: String,
         val objectKey: String? = null,
+        val spoiler: Boolean = false,
     ) {
-        fun toDomain() = ChatAttachment(name, size, mimeType, objectKey)
+        fun toDomain() = ChatAttachment(name, size, mimeType, objectKey, spoiler)
+    }
+
+    @Serializable
+    private data class WebhookAuthorResponse(
+        val id: Long,
+        val name: String,
+        val avatarUrl: String? = null,
+    ) {
+        fun toDomain() = WebhookAuthor(id, name, avatarUrl)
     }
 
     @Serializable
@@ -546,7 +578,8 @@ class ChatApi(
         @SerialName("_id")
         val mongoId: String? = null,
         val id: String? = null,
-        val authorId: Long,
+        val authorId: Long? = null,
+        val webhook: WebhookAuthorResponse? = null,
         val content: String,
         val type: String,
         val createdAt: String? = null,
@@ -557,6 +590,7 @@ class ChatApi(
             content = content,
             type = type.toMessageType(),
             createdAt = createdAt,
+            webhook = webhook?.toDomain(),
         )
     }
 
@@ -569,8 +603,10 @@ class ChatApi(
         return responseJson.decodeFromJsonElement(payload)
     }
 
-    private companion object {
-        val responseJson = Json {
+    companion object {
+        const val MESSAGE_PAGE_SIZE = 100
+
+        private val responseJson = Json {
             ignoreUnknownKeys = true
             isLenient = true
         }

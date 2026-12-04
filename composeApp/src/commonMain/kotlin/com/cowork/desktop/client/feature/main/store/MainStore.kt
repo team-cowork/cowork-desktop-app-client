@@ -108,6 +108,8 @@ interface MainStore : Store<Intent, State, Label> {
         val isLoadingMeetingNotes: Boolean = false,
         val meetingNoteTemplates: List<MeetingNoteTemplate> = emptyList(),
         val selectedMeetingNoteId: Long? = null,
+        /** 마지막으로 접근 권한이 회수된 채널(DM 포함). 열린 DM 창을 닫는 데 쓴다. */
+        val revokedChannelId: Long? = null,
         val isCreateMeetingNoteOpen: Boolean = false,
         val createNoteTitle: String = "",
         val createNoteSectionContents: Map<String, String> = emptyMap(),
@@ -168,8 +170,8 @@ interface MainStore : Store<Intent, State, Label> {
         val isSystemAdmin: Boolean
             get() = accountSystemRole == "ROLE_ADMIN"
 
-        fun canEditMessage(authorId: Long): Boolean = authorId == accountId || isSystemAdmin
-        fun canDeleteMessage(authorId: Long): Boolean = authorId == accountId || isSystemAdmin
+        fun canEditMessage(authorId: Long?): Boolean = (authorId != null && authorId == accountId) || isSystemAdmin
+        fun canDeleteMessage(authorId: Long?): Boolean = (authorId != null && authorId == accountId) || isSystemAdmin
 
         val selectedTeam: TeamSummary?
             get() = teams.firstOrNull { it.id == selectedTeamId }
