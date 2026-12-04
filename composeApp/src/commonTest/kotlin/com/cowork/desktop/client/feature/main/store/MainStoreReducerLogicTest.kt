@@ -3,6 +3,8 @@ package com.cowork.desktop.client.feature.main.store
 import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.MeetingNoteTemplate
 import com.cowork.desktop.client.domain.model.MessageType
+import com.cowork.desktop.client.domain.model.TeamRole
+import com.cowork.desktop.client.domain.model.TeamSummary
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -10,6 +12,18 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MainStoreReducerLogicTest {
+
+    @Test
+    fun refreshingTeamsKeepsTheDmHomeOrTheUsersSelectedTeam() {
+        val teams = listOf(TeamSummary(1L, "팀", null, TeamRole.Member))
+        assertNull(MainStore.State().reduceTeamList(teams).selectedTeamId)
+        val selected = MainStore.State(selectedTeamId = 1, selectedChannelId = 2)
+        assertEquals(2L, selected.reduceTeamList(teams).selectedChannelId)
+
+        val afterRemoval = selected.reduceTeamList(teams.map { it.copy(id = 3) })
+        assertNull(afterRemoval.selectedTeamId)
+        assertNull(afterRemoval.selectedChannelId)
+    }
 
     @Test
     fun selectingProjectClearsSelectedChannel() {

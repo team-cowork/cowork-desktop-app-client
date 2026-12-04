@@ -24,7 +24,7 @@ interface MainStore : Store<Intent, State, Label> {
 
     sealed interface Intent {
         data object Reload : Intent
-        data class SelectTeam(val teamId: Long) : Intent
+        data class SelectTeam(val teamId: Long?) : Intent
         data class SelectChannel(val channelId: Long) : Intent
         data object OpenCreateTeam : Intent
         data object CloseCreateTeam : Intent

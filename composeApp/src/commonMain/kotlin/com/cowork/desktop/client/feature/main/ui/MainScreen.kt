@@ -85,6 +85,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -111,6 +112,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -157,9 +160,6 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.cowork.desktop.client.Res
-import com.cowork.desktop.client.logo_cowork
-import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 
 // status colors resolved at composition time via coworkExtendedColors
@@ -185,7 +185,7 @@ fun MainScreen(component: MainComponent) {
     var managedTeamId by remember { mutableStateOf<Long?>(null) }
     var managedChannelId by remember { mutableStateOf<Long?>(null) }
     var isPeopleDirectoryOpen by remember { mutableStateOf(false) }
-    var directMessageChannelId by remember { mutableStateOf<Long?>(null) }
+    var directMessageChannelId by remember(state.accountId) { mutableStateOf<Long?>(null) }
     var isMessageSearchOpen by remember { mutableStateOf(false) }
     var isJoinTeamOpen by remember { mutableStateOf(false) }
 
@@ -199,7 +199,10 @@ fun MainScreen(component: MainComponent) {
                 TeamRail(
                     state = state,
                     width = teamRailWidth,
-                    onTeamClick = component::onTeamClick,
+                    onTeamClick = { teamId ->
+                        directMessageChannelId = null
+                        component.onTeamClick(teamId)
+                    },
                     onCreateTeamClick = component::onCreateTeamClick,
                     onManageTeam = { managedTeamId = it },
                     onJoinTeam = { isJoinTeamOpen = true },
@@ -207,26 +210,55 @@ fun MainScreen(component: MainComponent) {
 
                 VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.34f))
 
-                ChannelPane(
-                    state = state,
-                    width = channelPaneWidth,
-                    onChannelClick = component::onChannelClick,
-                    onCreateChannelClick = component::onCreateChannelClick,
-                    onProjectClick = component::onProjectClick,
-                    onCreateProjectClick = component::onCreateProjectClick,
-                    onAccountBarClick = component::onAccountMenuClick,
-                    onReorderChannels = component::onReorderChannels,
-                    onReorderProjects = component::onReorderProjects,
-                    onThreadClick = component::onThreadClick,
-                    onManageTeam = { managedTeamId = state.selectedTeamId },
-                    onManageChannel = { managedChannelId = it },
-                    onOpenPeople = { isPeopleDirectoryOpen = true },
-                    onOpenSearch = { isMessageSearchOpen = true },
-                )
+                if (state.selectedTeamId == null) {
+                    Column(Modifier.width(channelPaneWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))) {
+                        DirectMessageSidebar(
+                            selectedId = directMessageChannelId,
+                            currentUserId = state.accountId,
+                            onOpen = { directMessageChannelId = it },
+                            onJoinTeam = { isJoinTeamOpen = true },
+                            modifier = Modifier.weight(1f),
+                        )
+                        AccountBar(state = state, onClick = component::onAccountMenuClick)
+                    }
+                } else {
+                    ChannelPane(
+                        state = state,
+                        width = channelPaneWidth,
+                        onChannelClick = component::onChannelClick,
+                        onCreateChannelClick = component::onCreateChannelClick,
+                        onProjectClick = component::onProjectClick,
+                        onCreateProjectClick = component::onCreateProjectClick,
+                        onAccountBarClick = component::onAccountMenuClick,
+                        onReorderChannels = component::onReorderChannels,
+                        onReorderProjects = component::onReorderProjects,
+                        onThreadClick = component::onThreadClick,
+                        onManageTeam = { managedTeamId = state.selectedTeamId },
+                        onManageChannel = { managedChannelId = it },
+                        onOpenPeople = { isPeopleDirectoryOpen = true },
+                        onOpenSearch = { isMessageSearchOpen = true },
+                    )
+                }
 
                 VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
 
-                WorkspacePane(state = state, component = component)
+                if (state.selectedTeamId == null) {
+                    val channelId = directMessageChannelId
+                    if (channelId == null) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("대화를 선택하세요", style = MaterialTheme.typography.titleLarge)
+                                Text("왼쪽에서 대화를 고르거나 새 메시지를 시작할 수 있습니다", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    } else {
+                        key(channelId) {
+                            DirectMessagePane(channelId = channelId, onDismiss = { directMessageChannelId = null })
+                        }
+                    }
+                } else {
+                    WorkspacePane(state = state, component = component)
+                }
             }
 
             // 드래그 핸들을 Row 바깥에서 오버레이 — 1dp 시각 라인과 겹치도록 배치해 갭 없음
@@ -351,6 +383,7 @@ fun MainScreen(component: MainComponent) {
                     onDismiss = { isPeopleDirectoryOpen = false },
                     onDirectMessageOpened = { channelId ->
                         isPeopleDirectoryOpen = false
+                        component.onTeamClick(null)
                         directMessageChannelId = channelId
                     },
                 )
@@ -358,9 +391,6 @@ fun MainScreen(component: MainComponent) {
 
             LaunchedEffect(state.revokedChannelId) {
                 if (state.revokedChannelId != null && state.revokedChannelId == directMessageChannelId) directMessageChannelId = null
-            }
-            directMessageChannelId?.let { channelId ->
-                DirectMessageDialog(channelId = channelId, onDismiss = { directMessageChannelId = null })
             }
 
             if (isMessageSearchOpen && state.selectedTeamId != null) {
@@ -389,7 +419,7 @@ fun MainScreen(component: MainComponent) {
 private fun TeamRail(
     state: MainStore.State,
     width: Dp,
-    onTeamClick: (Long) -> Unit,
+    onTeamClick: (Long?) -> Unit,
     onCreateTeamClick: () -> Unit,
     onManageTeam: (Long) -> Unit,
     onJoinTeam: () -> Unit,
@@ -403,7 +433,15 @@ private fun TeamRail(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CoworkLogoIcon()
+        Surface(
+            selected = state.selectedTeamId == null,
+            onClick = { onTeamClick(null) },
+            modifier = Modifier.size(48.dp).semantics { contentDescription = "다이렉트 메시지" },
+            shape = MaterialTheme.shapes.medium,
+            color = if (state.selectedTeamId == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        ) {
+            Box(contentAlignment = Alignment.Center) { Text("co", fontWeight = FontWeight.Bold) }
+        }
 
         HorizontalDivider(modifier = Modifier.padding(horizontal = 10.dp))
 
@@ -474,15 +512,6 @@ private fun JoinTeamButton(onClick: () -> Unit) {
             Icon(Icons.Rounded.Link, contentDescription = "초대 코드로 팀 참여", modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
-}
-
-@Composable
-private fun CoworkLogoIcon() {
-    Image(
-        painter = painterResource(Res.drawable.logo_cowork),
-        contentDescription = "CoWork",
-        modifier = Modifier.size(36.dp),
-    )
 }
 
 @Composable
@@ -1078,7 +1107,7 @@ private fun AccountMenuCard(
 }
 
 @Composable
-private fun ProfileAvatar(
+internal fun ProfileAvatar(
     imageUrl: String?,
     fallback: String,
     size: Dp,

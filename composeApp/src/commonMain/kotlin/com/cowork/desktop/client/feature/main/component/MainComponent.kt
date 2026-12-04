@@ -14,7 +14,7 @@ interface MainComponent {
     val state: StateFlow<MainStore.State>
     val layoutPreferenceStorage: LayoutPreferenceStorage
 
-    fun onTeamClick(teamId: Long)
+    fun onTeamClick(teamId: Long?)
     fun onChannelClick(channelId: Long)
     fun onCreateTeamClick()
     fun onCreateTeamDismiss()
