@@ -19,7 +19,12 @@ echo "Test pattern: $TEST_PATTERN"
 echo ""
 
 # Get list of test files
-TEST_FILES=$(find . -path "$TEST_PATTERN" | sort)
+# find prints paths with a ./ prefix, so match the pattern the same way.
+TEST_FILES=$(find . -path "./${TEST_PATTERN#./}" | sort)
+if [ -z "$TEST_FILES" ]; then
+  echo "No test files match: $TEST_PATTERN"
+  exit 1
+fi
 TOTAL=$(echo "$TEST_FILES" | wc -l | tr -d ' ')
 
 echo "Found $TOTAL test files"
