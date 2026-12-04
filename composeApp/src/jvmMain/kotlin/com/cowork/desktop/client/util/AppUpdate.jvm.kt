@@ -1,0 +1,75 @@
+package com.cowork.desktop.client.util
+
+import com.cowork.desktop.client.feature.auth.openSystemBrowser
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpHeaders
+import io.ktor.util.cio.writeChannel
+import io.ktor.utils.io.copyAndClose
+import java.nio.file.Files
+import kotlin.system.exitProcess
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+private const val RELEASES_URL = "https://github.com/team-cowork/cowork-desktop-app-client/releases"
+private const val LATEST_RELEASE_API = "https://api.github.com/repos/team-cowork/cowork-desktop-app-client/releases/latest"
+
+private val osName = System.getProperty("os.name").lowercase()
+private val isWindows = osName.startsWith("windows")
+
+// CD가 첨부하는 설치 파일: Windows MSI, macOS DMG.
+private val installerExtension = when {
+    isWindows -> ".msi"
+    osName.contains("mac") -> ".dmg"
+    else -> null
+}
+
+actual val installedAppVersion: String = System.getProperty("cowork.app.version", "1.0.0")
+
+// 설치 파일 다운로드는 CIO 기본 요청 제한(15초)을 넘기므로 제한을 끈다.
+private fun updateClient() = HttpClient(CIO) {
+    expectSuccess = true
+    engine { requestTimeout = 0 }
+}
+
+actual suspend fun fetchLatestRelease(): AppRelease = updateClient().use { client ->
+    val release = Json.parseToJsonElement(
+        client.get(LATEST_RELEASE_API) {
+            header(HttpHeaders.UserAgent, "cowork-desktop")
+            header(HttpHeaders.Accept, "application/vnd.github+json")
+        }.bodyAsText()
+    ).jsonObject
+    val tag = release.getValue("tag_name").jsonPrimitive.content
+    val version = releaseTagVersion(tag) ?: error("알 수 없는 릴리스 태그입니다: $tag")
+    // 내려받아 실행할 파일이므로 이 저장소의 릴리스 첨부 파일만 받는다.
+    val installerUrl = installerExtension?.let { extension ->
+        release.getValue("assets").jsonArray
+            .map { it.jsonObject.getValue("browser_download_url").jsonPrimitive.content }
+            .firstOrNull { it.startsWith("$RELEASES_URL/download/$tag/") && it.endsWith(extension) }
+    }
+    AppRelease(tag = tag, version = version, installerUrl = installerUrl, pageUrl = "$RELEASES_URL/tag/$tag")
+}
+
+actual suspend fun installRelease(release: AppRelease) {
+    val url = release.installerUrl ?: return withContext(Dispatchers.IO) { openSystemBrowser(release.pageUrl) }
+    val installer = withContext(Dispatchers.IO) {
+        Files.createTempDirectory("cowork-update").resolve("cowork-${release.tag}$installerExtension").toFile()
+    }
+    updateClient().use { client ->
+        client.prepareGet(url) { header(HttpHeaders.UserAgent, "cowork-desktop") }
+            .execute { it.bodyAsChannel().copyAndClose(installer.writeChannel()) }
+    }
+    val command = if (isWindows) listOf("msiexec", "/i", installer.path) else listOf("open", installer.path)
+    withContext(Dispatchers.IO) { ProcessBuilder(command).start() }
+    // 실행 중인 앱 파일을 설치 프로그램이 교체할 수 있도록 종료한다.
+    exitProcess(0)
+}

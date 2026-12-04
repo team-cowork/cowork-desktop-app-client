@@ -72,6 +72,8 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.cowork.desktop.client.MainKt"
+        // 설정의 업데이트 확인이 설치된 버전과 최신 릴리스를 비교한다.
+        jvmArgs("-Dcowork.app.version=$coworkAppVersion")
 
         providers.environmentVariable("COWORK_GATEWAY_ORIGIN").orNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
             val origin = URI(it.removeSuffix("/"))
