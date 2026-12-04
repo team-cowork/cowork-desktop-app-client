@@ -35,10 +35,10 @@ private val installerExtension = when {
 
 actual val installedAppVersion: String = System.getProperty("cowork.app.version", "1.0.0")
 
-// 설치 파일 다운로드는 CIO 기본 요청 제한(15초)을 넘기므로 제한을 끈다.
-private fun updateClient() = HttpClient(CIO) {
+// 릴리스 조회는 15초로 제한하고, 오래 걸리는 설치 파일 다운로드만 0(무제한)으로 끈다.
+private fun updateClient(requestTimeoutMillis: Long = 15_000) = HttpClient(CIO) {
     expectSuccess = true
-    engine { requestTimeout = 0 }
+    engine { requestTimeout = requestTimeoutMillis }
 }
 
 actual suspend fun fetchLatestRelease(): AppRelease = updateClient().use { client ->
@@ -61,12 +61,17 @@ actual suspend fun fetchLatestRelease(): AppRelease = updateClient().use { clien
 
 actual suspend fun installRelease(release: AppRelease) {
     val url = release.installerUrl ?: return withContext(Dispatchers.IO) { openSystemBrowser(release.pageUrl) }
-    val installer = withContext(Dispatchers.IO) {
-        Files.createTempDirectory("cowork-update").resolve("cowork-${release.tag}$installerExtension").toFile()
-    }
-    updateClient().use { client ->
-        client.prepareGet(url) { header(HttpHeaders.UserAgent, "cowork-desktop") }
-            .execute { it.bodyAsChannel().copyAndClose(installer.writeChannel()) }
+    val directory = withContext(Dispatchers.IO) { Files.createTempDirectory("cowork-update").toFile() }
+    val installer = directory.resolve("cowork-${release.tag}$installerExtension")
+    try {
+        updateClient(requestTimeoutMillis = 0).use { client ->
+            client.prepareGet(url) { header(HttpHeaders.UserAgent, "cowork-desktop") }
+                .execute { it.bodyAsChannel().copyAndClose(installer.writeChannel()) }
+        }
+    } catch (e: Throwable) {
+        // 실패하거나 취소된 다운로드의 부분 파일이 임시 폴더에 쌓이지 않게 지운다.
+        directory.deleteRecursively()
+        throw e
     }
     val command = if (isWindows) listOf("msiexec", "/i", installer.path) else listOf("open", installer.path)
     withContext(Dispatchers.IO) { ProcessBuilder(command).start() }
