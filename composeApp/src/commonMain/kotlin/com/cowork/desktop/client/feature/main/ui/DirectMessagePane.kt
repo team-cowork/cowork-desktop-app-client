@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.remote.ChatApi
+import com.cowork.desktop.client.data.repository.ChannelRepository
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.ChatMessage
@@ -43,16 +44,17 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
 @Composable
-internal fun DirectMessageDialog(
+internal fun DirectMessagePane(
     channelId: Long,
     onDismiss: () -> Unit,
     chatRepository: ChatRepository = koinInject(),
     userRepository: UserRepository = koinInject(),
+    channelRepository: ChannelRepository = koinInject(),
 ) {
     val scope = rememberCoroutineScope()
     var messages by remember(channelId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var otherUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
-    var currentUserId by remember(channelId) { mutableStateOf<Long?>(null) }
+    var currentUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
     var draft by remember(channelId) { mutableStateOf("") }
     var isLoading by remember(channelId) { mutableStateOf(true) }
     var isSending by remember(channelId) { mutableStateOf(false) }
@@ -66,12 +68,21 @@ internal fun DirectMessageDialog(
         runCatching {
             messages = chatRepository.getMessages(channelId)
             hasMore = messages.size == ChatApi.MESSAGE_PAGE_SIZE
-            if (currentUserId == null) currentUserId = userRepository.getMyProfile()?.id
-            val conversation = chatRepository.getDms().firstOrNull { it.channelId == channelId }
-            otherUser = conversation?.otherUserId?.let { userRepository.getUserProfile(it) }
             messages.firstOrNull()?.id?.let { chatRepository.markChannelRead(channelId, it) }
         }.onFailure { error = it.userMessage() }
         isLoading = false
+    }
+
+    LaunchedEffect(channelId, userRepository, channelRepository) {
+        currentUser = userRepository.getMyProfile()
+        val myId = currentUser?.id
+        val peerLoaded = myId != null && runCatching {
+            val peer = channelRepository.getMembers(channelId).firstOrNull { it.userId != myId }
+            otherUser = peer?.let { userRepository.getUserProfile(it.userId) }
+            peer == null || otherUser != null
+        }.getOrDefault(false)
+        // 상대 조회 실패가 헤더 기본값("다이렉트 메시지") 뒤에 묻히지 않도록 알린다.
+        if (!peerLoaded) error = "대화 상대 정보를 불러오지 못했습니다."
     }
 
     LaunchedEffect(channelId) {
@@ -96,12 +107,13 @@ internal fun DirectMessageDialog(
         }
     }
 
-    ManagementDialogShell(
-        title = otherUser?.let { it.nickname ?: it.name } ?: "다이렉트 메시지",
-        onDismiss = onDismiss,
-        sidebar = {
-            Text("DM", Modifier.padding(10.dp), fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = otherUser?.let { it.nickname ?: it.name } ?: "다이렉트 메시지",
+                modifier = Modifier.weight(1f),
+                fontWeight = FontWeight.Bold,
+            )
             OutlinedButton(onClick = {
                 scope.launch {
                     runCatching { chatRepository.hideDm(channelId) }
@@ -109,40 +121,46 @@ internal fun DirectMessageDialog(
                         .onFailure { error = it.userMessage() }
                 }
             }) { Text("목록에서 숨기기") }
-        },
-    ) {
+        }
         error?.let { ManagementError(it) }
-        when {
-            isLoading -> CircularProgressIndicator()
-            messages.isEmpty() -> Text("첫 메시지를 보내 대화를 시작하세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> LazyColumn(Modifier.fillMaxWidth().heightIn(max = 390.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                if (hasMore) {
-                    item(key = "load-older") {
-                        OutlinedButton(
-                            onClick = {
-                                val before = messages.lastOrNull()?.id ?: return@OutlinedButton
-                                scope.launch {
-                                    isLoadingMore = true
-                                    runCatching { chatRepository.getMessages(channelId, before = before) }
-                                        .onSuccess { older ->
-                                            messages = (messages + older).distinctBy(ChatMessage::id)
-                                            hasMore = older.size == ChatApi.MESSAGE_PAGE_SIZE
-                                        }
-                                        .onFailure { error = it.userMessage() }
-                                    isLoadingMore = false
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !isLoadingMore,
-                        ) { Text(if (isLoadingMore) "불러오는 중…" else "이전 메시지 더 보기") }
+        Column(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                isLoading -> CircularProgressIndicator()
+                messages.isEmpty() -> Text("첫 메시지를 보내 대화를 시작하세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    reverseLayout = true,
+                    verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.Bottom),
+                ) {
+                    items(messages, key = { it.id }) { message ->
+                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                                val author = if (message.authorId == currentUser?.id) currentUser else otherUser?.takeIf { it.id == message.authorId }
+                                Text(author?.let { it.nickname ?: it.name } ?: authorLabel(message.authorId, message.webhook), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                Text(message.content)
+                                message.createdAt?.let { Text(it.take(16), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
+                        }
                     }
-                }
-                items(messages.reversed(), key = { it.id }) { message ->
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(10.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                            Text(authorLabel(message.authorId, message.webhook), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            Text(message.content)
-                            message.createdAt?.let { Text(it.take(16), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    if (hasMore) {
+                        item(key = "load-older") {
+                            OutlinedButton(
+                                onClick = {
+                                    val before = messages.lastOrNull()?.id ?: return@OutlinedButton
+                                    scope.launch {
+                                        isLoadingMore = true
+                                        runCatching { chatRepository.getMessages(channelId, before = before) }
+                                            .onSuccess { older ->
+                                                messages = (messages + older).distinctBy(ChatMessage::id)
+                                                hasMore = older.size == ChatApi.MESSAGE_PAGE_SIZE
+                                            }
+                                            .onFailure { error = it.userMessage() }
+                                        isLoadingMore = false
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !isLoadingMore,
+                            ) { Text(if (isLoadingMore) "불러오는 중…" else "이전 메시지 더 보기") }
                         }
                     }
                 }
@@ -168,7 +186,7 @@ internal fun DirectMessageDialog(
                                 teamId = null,
                                 projectId = null,
                                 channelId = channelId,
-                                authorId = currentUserId ?: -1,
+                                authorId = currentUser?.id ?: -1,
                                 content = content,
                                 parentMessageId = null,
                                 type = MessageType.Text,

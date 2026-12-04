@@ -817,27 +817,16 @@ private fun ProfileDetailPane(
 }
 
 @Composable
-private fun DirectoryAvatar(profile: UserProfile, size: Int) {
-    val statusColor = directoryStatusColor(profile.status)
+internal fun DirectoryAvatar(profile: UserProfile?, size: Int) {
+    val statusColor = directoryStatusColor(profile?.status)
     Box(modifier = Modifier.size(size.dp)) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = profile.directoryName().firstOrNull()?.uppercase() ?: "?",
-                    style = if (size >= 60) {
-                        MaterialTheme.typography.headlineMedium
-                    } else {
-                        MaterialTheme.typography.titleMedium
-                    },
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    fontWeight = FontWeight.Black,
-                )
-            }
-        }
+        ProfileAvatar(
+            imageUrl = profile?.profileImageUrl,
+            fallback = profile?.directoryName()?.take(1) ?: "?",
+            size = size.dp,
+            status = null,
+            ringColor = MaterialTheme.colorScheme.surface,
+        )
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
@@ -1072,7 +1061,7 @@ private fun UserProfile.directorySubtitle(): String =
         email.takeIf(String::isNotBlank) ?: "프로필 정보 없음"
     }
 
-private data class DirectoryPage(
+internal data class DirectoryPage(
     val items: List<UserProfile>,
     val hasNext: Boolean,
 )
@@ -1082,7 +1071,7 @@ private data class SearchAttempt(
     val failure: Throwable?,
 )
 
-private suspend fun UserRepository.loadDirectoryPage(query: String, page: Int): DirectoryPage {
+internal suspend fun UserRepository.loadDirectoryPage(query: String, page: Int): DirectoryPage {
     if (query.isBlank()) {
         val result = searchUsers(
             UserSearchCriteria(

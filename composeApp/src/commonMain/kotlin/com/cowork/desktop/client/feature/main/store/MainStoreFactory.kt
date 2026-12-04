@@ -61,6 +61,12 @@ internal fun State.reduceProjectSelection(projectId: Long): State = copy(
     chatDraft = "",
 )
 
+internal fun State.reduceTeamList(available: List<TeamSummary>): State {
+    val lostSelection = selectedTeamId != null && available.none { it.id == selectedTeamId }
+    val current = if (lostSelection) clearTeamContent().copy(selectedTeamId = null) else this
+    return current.copy(teams = available, error = null)
+}
+
 /** 팀이 바뀌거나 사라질 때 이전 팀의 채널·메시지·프로젝트 선택을 비운다. */
 internal fun State.clearTeamContent(): State = copy(
     channels = emptyList(),
@@ -252,18 +258,11 @@ class MainStoreFactory(
                 if (!silent) dispatch(Msg.SetLoadingTeams(true))
                 runCatching { teamRepository.getMyTeams() }
                     .onSuccess { teams ->
-                        val currentSelectedTeamId = state().selectedTeamId
-                        val selectedTeamId = when {
-                            teams.any { it.id == currentSelectedTeamId } -> currentSelectedTeamId
-                            else -> teams.firstOrNull()?.id
-                        }
-                        if (selectedTeamId != currentSelectedTeamId && currentSelectedTeamId != null) {
-                            state().selectedChannelId?.let(chatSocket::leaveChannel)
-                            chatSocket.leaveTeam(currentSelectedTeamId)
-                        }
-                        dispatch(Msg.SetTeams(teams, selectedTeamId))
-                        if (selectedTeamId != null && selectedTeamId != currentSelectedTeamId) {
-                            selectTeam(selectedTeamId)
+                        val previous = state()
+                        dispatch(Msg.SetTeams(teams))
+                        if (previous.selectedTeamId != null && state().selectedTeamId == null) {
+                            previous.selectedChannelId?.let(chatSocket::leaveChannel)
+                            chatSocket.leaveTeam(previous.selectedTeamId)
                         }
                     }
                     .onFailure {
@@ -306,11 +305,12 @@ class MainStoreFactory(
             }
         }
 
-        private fun selectTeam(teamId: Long) {
+        private fun selectTeam(teamId: Long?) {
             val previousTeamId = state().selectedTeamId
             state().selectedChannelId?.let(chatSocket::leaveChannel)
             if (previousTeamId != null && previousTeamId != teamId) chatSocket.leaveTeam(previousTeamId)
             dispatch(Msg.SelectTeam(teamId))
+            if (teamId == null) return
             chatSocket.joinTeam(teamId)
             loadChannels(teamId)
             loadProjects(teamId)
@@ -890,8 +890,8 @@ class MainStoreFactory(
     }
 
     private sealed interface Msg {
-        data class SetTeams(val teams: List<TeamSummary>, val selectedTeamId: Long?) : Msg
-        data class SelectTeam(val teamId: Long) : Msg
+        data class SetTeams(val teams: List<TeamSummary>) : Msg
+        data class SelectTeam(val teamId: Long?) : Msg
         data class SetRevokedChannel(val channelId: Long) : Msg
         data class SelectChannel(val channelId: Long) : Msg
         data class SelectProject(val projectId: Long) : Msg
@@ -975,12 +975,7 @@ class MainStoreFactory(
 
     private object Reducer : com.arkivanov.mvikotlin.core.store.Reducer<State, Msg> {
         override fun State.reduce(msg: Msg): State = when (msg) {
-            // 마지막 팀의 접근 권한이 회수되면 선택한 채널과 기존 콘텐츠도 함께 비운다.
-            is Msg.SetTeams -> (if (msg.selectedTeamId == null && selectedTeamId != null) clearTeamContent() else this).copy(
-                teams = msg.teams,
-                selectedTeamId = msg.selectedTeamId,
-                error = null,
-            )
+            is Msg.SetTeams -> reduceTeamList(msg.teams)
             is Msg.SetRevokedChannel -> copy(revokedChannelId = msg.channelId)
             is Msg.SelectTeam -> clearTeamContent().copy(selectedTeamId = msg.teamId)
             is Msg.SelectChannel -> copy(
