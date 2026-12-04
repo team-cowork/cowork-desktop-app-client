@@ -75,11 +75,14 @@ internal fun DirectMessagePane(
 
     LaunchedEffect(channelId, userRepository, channelRepository) {
         currentUser = userRepository.getMyProfile()
-        val myId = currentUser?.id ?: return@LaunchedEffect
-        runCatching {
+        val myId = currentUser?.id
+        val peerLoaded = myId != null && runCatching {
             val peer = channelRepository.getMembers(channelId).firstOrNull { it.userId != myId }
             otherUser = peer?.let { userRepository.getUserProfile(it.userId) }
-        }
+            peer == null || otherUser != null
+        }.getOrDefault(false)
+        // 상대 조회 실패가 헤더 기본값("다이렉트 메시지") 뒤에 묻히지 않도록 알린다.
+        if (!peerLoaded) error = "대화 상대 정보를 불러오지 못했습니다."
     }
 
     LaunchedEffect(channelId) {
