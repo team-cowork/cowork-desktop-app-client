@@ -1,3 +1,4 @@
+import java.net.URI
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 val coworkAppVersion = providers.gradleProperty("coworkAppVersion")
@@ -71,6 +72,14 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.cowork.desktop.client.MainKt"
+
+        providers.environmentVariable("COWORK_GATEWAY_ORIGIN").orNull?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            val origin = URI(it.removeSuffix("/"))
+            require(origin.scheme == "https" && origin.host != null && origin.rawUserInfo == null &&
+                origin.rawPath.isEmpty() && origin.rawQuery == null && origin.rawFragment == null
+            ) { "COWORK_GATEWAY_ORIGIN must be an HTTPS origin without credentials, path, query or fragment" }
+            jvmArgs("-Dcowork.gateway.origin=$origin")
+        }
 
         // -Xdock:icon은 macOS JVM 전용 옵션 → 다른 OS에서는 JVM 기동 실패
         if (System.getProperty("os.name").lowercase().contains("mac")) {
