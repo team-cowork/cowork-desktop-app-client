@@ -24,13 +24,13 @@ jobs:
           script: |
             const title = context.payload.pull_request.title;
 
-            if (/^v\d{8}\.\d+$/.test(title)) {
+            if (/^v\d+\.\d+\.\d+$/.test(title)) {
               return;
             }
 
             const match = title.match(/^\[([^\]]+)\]\s+(.+)$/);
             if (!match) {
-              core.setFailed('제목 형식이 올바르지 않습니다. [scope] 설명 또는 vYYYYMMDD.n 형식을 사용하세요');
+              core.setFailed('제목 형식이 올바르지 않습니다. [scope] 설명 또는 vX.Y.Z 형식을 사용하세요');
               return;
             }
 

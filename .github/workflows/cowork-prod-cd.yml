@@ -30,11 +30,14 @@ jobs:
         id: version
         shell: bash
         run: |
-          DATE=$(date -u +"%Y%m%d")
-          EXISTING=$(git tag -l "v${DATE}.*" | wc -l | tr -d ' ')
-          echo "tag=v${DATE}.${EXISTING}" >> "$GITHUB_OUTPUT"
-          echo "app_version=${DATE:2:2}.${DATE:4:2}.$((10#${DATE:6:2} * 10 + EXISTING))" >> "$GITHUB_OUTPUT"
-          echo "dmg_name=cowork-${DATE}.${EXISTING}.dmg" >> "$GITHUB_OUTPUT"
+          # MAJOR.MINOR는 gradle.properties에서, PATCH는 같은 MAJOR.MINOR 태그 수로 정한다.
+          BASE=$(sed -n 's/^coworkVersion=//p' gradle.properties | tr -d '\r ')
+          [[ "$BASE" =~ ^[0-9]+\.[0-9]+$ ]] || { echo "::error::gradle.properties의 coworkVersion은 MAJOR.MINOR 형식이어야 합니다: '$BASE'"; exit 1; }
+          PATCH=$(git tag -l "v${BASE}.*" | wc -l | tr -d ' ')
+          VERSION="${BASE}.${PATCH}"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "app_version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "dmg_name=cowork-${VERSION}.dmg" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v5
         with:
@@ -73,7 +76,8 @@ jobs:
 
       - name: Generate Release Notes
         run: |
-          LAST_TAG=$(git tag --sort=-version:refname | head -1)
+          # 버전 정렬은 이전 날짜 태그(v20261204.2)를 v1.0.0보다 높게 보므로 가장 가까운 태그를 쓴다.
+          LAST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || true)
           if [ -z "$LAST_TAG" ]; then
             COMMITS=$(git log --pretty=format:"- %s" HEAD)
           else
