@@ -75,6 +75,7 @@ actual suspend fun installRelease(release: AppRelease) {
     }
     val command = if (isWindows) listOf("msiexec", "/i", installer.path) else listOf("open", installer.path)
     withContext(Dispatchers.IO) { ProcessBuilder(command).start() }
-    // 실행 중인 앱 파일을 설치 프로그램이 교체할 수 있도록 종료한다.
+    // Windows는 MSI 설치 프로그램이 앱을 교체하고, macOS는 DMG만 열리므로 사용자가 앱을 Applications로 끌어 교체한다.
+    // 두 경우 모두 실행 중인 앱 파일을 교체할 수 있도록 종료한다.
     exitProcess(0)
 }
