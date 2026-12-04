@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -78,6 +79,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -151,15 +153,23 @@ import com.cowork.desktop.client.domain.model.UserProfileUpdate
 import com.cowork.desktop.client.domain.model.UserStatusUpdate
 import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.ui.theme.CoworkTheme
+import com.cowork.desktop.client.Res
+import com.cowork.desktop.client.icon_windows
+import com.cowork.desktop.client.util.AppRelease
 import com.cowork.desktop.client.util.RemoteImageCache
 import com.cowork.desktop.client.util.decodeImageBitmap
+import com.cowork.desktop.client.util.fetchLatestRelease
 import com.cowork.desktop.client.util.horizontalResizeCursor
+import com.cowork.desktop.client.util.installRelease
+import com.cowork.desktop.client.util.installedAppVersion
+import com.cowork.desktop.client.util.isNewerVersion
 import com.cowork.desktop.client.util.pickImageBytes
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 
 // status colors resolved at composition time via coworkExtendedColors
@@ -3178,6 +3188,7 @@ private fun EmptyPaneText(text: String) {
 private enum class SettingsCategory(val label: String, val icon: ImageVector) {
     Appearance("외관", Icons.Rounded.Tune),
     Account("내 계정", Icons.Rounded.Person),
+    Update("업데이트", Icons.Rounded.SystemUpdate),
 }
 
 @Composable
@@ -3290,6 +3301,7 @@ private fun SettingsDialog(
                         onMarketingEmailChange = onMarketingEmailChange,
                         onReload = onReload,
                     )
+                    SettingsCategory.Update -> UpdateSettingsPanel()
                 }
             }
         }
@@ -3431,6 +3443,74 @@ private fun AccountSettingsPanel(
                 checked = state.accountMarketingEmail,
                 onCheckedChange = onMarketingEmailChange,
             )
+        }
+    }
+}
+
+@Composable
+private fun UpdateSettingsPanel() {
+    val scope = rememberCoroutineScope()
+    var latest by remember { mutableStateOf<AppRelease?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    val update = latest?.takeIf { isNewerVersion(it.version, installedAppVersion) }
+    val message = when {
+        failure != null -> failure
+        busy && update != null -> "새 버전을 내려받는 중…"
+        busy -> "최신 버전을 확인하는 중…"
+        update != null -> "새 버전 ${update.version}을 설치할 수 있습니다."
+        latest != null -> "최신 버전을 사용 중입니다."
+        else -> null
+    }
+    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+        SettingsGroupLabel("cowork 업데이트")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f), MaterialTheme.shapes.medium)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Image(
+                painter = painterResource(Res.drawable.icon_windows),
+                contentDescription = null,
+                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "cowork $installedAppVersion",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                message?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (failure != null) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            OutlinedButton(
+                enabled = !busy,
+                onClick = {
+                    scope.launch {
+                        busy = true
+                        failure = null
+                        if (update != null) {
+                            runCatching { installRelease(update) }
+                                .onFailure { failure = "업데이트를 설치하지 못했습니다." }
+                        } else {
+                            runCatching { fetchLatestRelease() }
+                                .onSuccess { latest = it }
+                                .onFailure { failure = "최신 버전을 확인하지 못했습니다." }
+                        }
+                        busy = false
+                    }
+                },
+            ) { Text(if (update != null) "업데이트" else "확인") }
         }
     }
 }
