@@ -1,0 +1,40 @@
+name: cowork PR Cleanup Workflow
+
+on:
+  pull_request:
+    types: [closed]
+
+jobs:
+  Delete-Head-Branch:
+    # 저장소 자동 삭제는 릴리스 PR(develop -> main) 뒤 develop까지 지우므로 끄고, 여기서 develop과 main을 빼고 지웁니다.
+    if: >
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !contains(fromJSON('["develop", "main"]'), github.event.pull_request.head.ref)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Delete Merged Head Branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          # 스택 PR이 병합된 브랜치를 base로 쓰고 있으면 먼저 병합된 PR의 base로 옮깁니다.
+          dependents=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" --paginate \
+            -f state=open -f base="$HEAD_REF" --jq '.[].number')
+          for number in $dependents; do
+            if ! gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f base="$BASE_REF" --silent; then
+              echo "::warning::PR #$number을 $BASE_REF로 옮기지 못해 $HEAD_REF를 남깁니다."
+              exit 0
+            fi
+            echo "PR #$number의 base를 $BASE_REF로 옮겼습니다."
+          done
+          if gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$HEAD_REF"; then
+            echo "$HEAD_REF를 삭제했습니다."
+          else
+            echo "::warning::$HEAD_REF를 삭제하지 못했습니다. 이미 삭제되었을 수 있습니다."
+          fi
