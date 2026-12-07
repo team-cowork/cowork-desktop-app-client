@@ -2024,10 +2024,7 @@ private fun ThreadDetailDialog(
                                         val loaded = runCatching {
                                             loadThreadReplies(chatRepository, thread.channelId, thread.id)
                                         }.getOrNull() ?: continue
-                                        val persisted = loaded.any {
-                                            it.clientMessageId == optimisticId ||
-                                                (it.authorId == optimistic.authorId && it.content == content)
-                                        }
+                                        val persisted = loaded.any { it.confirms(optimistic) }
                                         threadMessages = if (persisted) loaded else {
                                             (listOf(optimistic) + loaded).distinctBy { it.id }
                                         }

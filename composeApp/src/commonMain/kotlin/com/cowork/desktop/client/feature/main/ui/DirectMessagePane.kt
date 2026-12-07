@@ -96,10 +96,7 @@ internal fun DirectMessagePane(
             }
             val loaded = result.getOrNull() ?: continue
             val pending = messages.filter { it.id.startsWith("optimistic-dm-") }.filterNot { optimistic ->
-                loaded.any {
-                    it.clientMessageId == optimistic.clientMessageId ||
-                        (it.authorId == optimistic.authorId && it.content == optimistic.content)
-                }
+                loaded.any { it.confirms(optimistic) }
             }
             val persistedHistory = messages.filterNot { it.id.startsWith("optimistic-dm-") }
             messages = (pending + loaded + persistedHistory).distinctBy(ChatMessage::id)
@@ -217,10 +214,7 @@ internal fun DirectMessagePane(
                             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                                 delay(waitMillis)
                                 val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
-                                val persisted = loaded.any {
-                                    it.clientMessageId == optimisticId ||
-                                        (it.authorId == optimistic.authorId && it.content == content)
-                                }
+                                val persisted = loaded.any { it.confirms(optimistic) }
                                 val existingWithoutOptimistic = messages.filterNot { it.id == optimisticId }
                                 messages = if (persisted) {
                                     (loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)

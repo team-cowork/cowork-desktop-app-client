@@ -86,12 +86,7 @@ internal fun State.reduceReceivedMessage(message: ChatMessage): State {
     if (message.channelId != selectedChannelId || message.threadId != null) return this
     val isPersisted = !message.id.startsWith("optimistic-")
     val rest = messages.filterNot { existing ->
-        isPersisted && existing.id.startsWith("optimistic-") &&
-            if (message.clientMessageId != null) {
-                existing.clientMessageId == message.clientMessageId
-            } else {
-                existing.authorId == message.authorId && existing.content == message.content
-            }
+        isPersisted && existing.id.startsWith("optimistic-") && message.confirms(existing)
     }
     // 같은 생성 이벤트가 다시 오면(수정 뒤 재전송 등) 현재 본문과 위치를 유지하고 임시 메시지만 정리한다.
     if (rest.any { it.id == message.id }) return copy(messages = rest)

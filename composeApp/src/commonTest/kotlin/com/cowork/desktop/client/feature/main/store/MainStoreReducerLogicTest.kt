@@ -95,6 +95,27 @@ class MainStoreReducerLogicTest {
     }
 
     @Test
+    fun receivedMessageKeepsAnotherSendWithTheSameContentPending() {
+        val first = message("optimistic-1", clientMessageId = "optimistic-1")
+        val second = message("optimistic-2", clientMessageId = "optimistic-2")
+        val state = MainStore.State(selectedChannelId = 10, messages = listOf(second, first))
+
+        val result = state.reduceReceivedMessage(message("m1", clientMessageId = "optimistic-1"))
+
+        assertEquals(listOf("m1", "optimistic-2"), result.messages.map { it.id })
+    }
+
+    @Test
+    fun receivedMessageWithoutClientIdConfirmsMatchingAuthorAndContent() {
+        val optimistic = message("optimistic-1", clientMessageId = "optimistic-1")
+        val received = message("m1")
+
+        assertTrue(received.confirms(optimistic))
+        assertFalse(received.copy(authorId = 3).confirms(optimistic))
+        assertFalse(received.copy(content = "다음 메시지").confirms(optimistic))
+    }
+
+    @Test
     fun receivedMessageIsDeduplicatedById() {
         val state = MainStore.State(selectedChannelId = 10, messages = listOf(message("m1"), message("m0")))
 
