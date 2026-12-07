@@ -5,6 +5,7 @@ import io.ktor.client.statement.HttpResponse
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlin.uuid.ExperimentalUuidApi
@@ -31,6 +32,13 @@ internal suspend inline fun <reified T> HttpResponse.bodyPayload(): T {
             it.containsKey("data")
     }
     val payload = wrapper?.get("data") ?: response
+    return responsePayloadJson.decodeFromJsonElement(payload)
+}
+
+/** Chat and user services can wrap a payload in a single data field. */
+internal suspend inline fun <reified T> HttpResponse.bodyDataOrSelf(): T {
+    val response = body<JsonElement>()
+    val payload = (response as? JsonObject)?.get("data")?.takeUnless { it is JsonNull } ?: response
     return responsePayloadJson.decodeFromJsonElement(payload)
 }
 

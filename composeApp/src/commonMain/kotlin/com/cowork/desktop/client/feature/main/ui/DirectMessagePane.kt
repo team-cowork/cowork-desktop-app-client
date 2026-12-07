@@ -1,6 +1,5 @@
 package com.cowork.desktop.client.feature.main.ui
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,14 +8,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.remote.ChatApi
@@ -96,10 +95,7 @@ internal fun DirectMessagePane(
             }
             val loaded = result.getOrNull() ?: continue
             val pending = messages.filter { it.id.startsWith("optimistic-dm-") }.filterNot { optimistic ->
-                loaded.any {
-                    it.clientMessageId == optimistic.clientMessageId ||
-                        (it.authorId == optimistic.authorId && it.content == optimistic.content)
-                }
+                loaded.any { it.confirms(optimistic) }
             }
             val persistedHistory = messages.filterNot { it.id.startsWith("optimistic-dm-") }
             messages = (pending + loaded + persistedHistory).distinctBy(ChatMessage::id)
@@ -127,18 +123,22 @@ internal fun DirectMessagePane(
             when {
                 isLoading -> CircularProgressIndicator()
                 messages.isEmpty() -> Text("첫 메시지를 보내 대화를 시작하세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    reverseLayout = true,
-                    verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.Bottom),
-                ) {
-                    items(messages, key = { it.id }) { message ->
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(10.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                val author = if (message.authorId == currentUser?.id) currentUser else otherUser?.takeIf { it.id == message.authorId }
-                                Text(author?.let { it.nickname ?: it.name } ?: authorLabel(message.authorId, message.webhook), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                Text(message.content)
-                                message.createdAt?.let { Text(it.take(16), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = true) {
+                    itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                        val author = if (message.authorId == currentUser?.id) currentUser else otherUser?.takeIf { it.id == message.authorId }
+                        MessageLayout(
+                            showHeader = message.startsGroupAfter(messages.getOrNull(index + 1)),
+                            displayName = author?.let { it.nickname ?: it.name } ?: authorLabel(message.authorId, message.webhook),
+                            avatarUrl = message.webhook?.avatarUrl ?: author?.profileImageUrl,
+                            createdAt = message.createdAt,
+                            modifier = Modifier.alpha(if (message.id.startsWith("optimistic-")) 0.55f else 1f),
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = message.content,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                )
                             }
                         }
                     }
@@ -217,10 +217,7 @@ internal fun DirectMessagePane(
                             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                                 delay(waitMillis)
                                 val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
-                                val persisted = loaded.any {
-                                    it.clientMessageId == optimisticId ||
-                                        (it.authorId == optimistic.authorId && it.content == content)
-                                }
+                                val persisted = loaded.any { it.confirms(optimistic) }
                                 val existingWithoutOptimistic = messages.filterNot { it.id == optimisticId }
                                 messages = if (persisted) {
                                     (loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)

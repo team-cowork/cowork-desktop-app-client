@@ -24,7 +24,11 @@ data class ChatMessage(
     val webhook: WebhookAuthor? = null,
     /** 스레드 메시지면 스레드 ID. parentMessageId는 인라인 답장 대상이다. */
     val threadId: Long? = null,
-)
+) {
+    internal fun confirms(optimistic: ChatMessage): Boolean =
+        if (clientMessageId != null) clientMessageId == optimistic.clientMessageId
+        else authorId == optimistic.authorId && content == optimistic.content
+}
 
 enum class MessageType {
     Text,

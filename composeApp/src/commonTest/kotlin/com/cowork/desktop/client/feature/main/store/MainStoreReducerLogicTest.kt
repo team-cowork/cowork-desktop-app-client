@@ -14,6 +14,19 @@ import kotlin.test.assertTrue
 class MainStoreReducerLogicTest {
 
     @Test
+    fun channelManagementIsAvailableToTeamAdminsOrChannelCreator() {
+        val team = TeamSummary(1L, "팀", null, TeamRole.Member)
+        val state = MainStore.State(teams = listOf(team), selectedTeamId = team.id, accountId = 10L)
+
+        assertTrue(state.canManageChannel(createdBy = 10L))
+        assertFalse(state.canManageChannel(createdBy = 20L))
+        assertFalse(state.copy(accountId = null).canManageChannel(createdBy = null))
+        for (role in listOf(TeamRole.Admin, TeamRole.Owner)) {
+            assertTrue(state.copy(teams = listOf(team.copy(myRole = role))).canManageChannel(createdBy = 20L))
+        }
+    }
+
+    @Test
     fun refreshingTeamsKeepsTheDmHomeOrTheUsersSelectedTeam() {
         val teams = listOf(TeamSummary(1L, "팀", null, TeamRole.Member))
         assertNull(MainStore.State().reduceTeamList(teams).selectedTeamId)
@@ -92,6 +105,27 @@ class MainStoreReducerLogicTest {
         val result = state.reduceReceivedMessage(message("m1", clientMessageId = "optimistic-1"))
 
         assertEquals(listOf("m1"), result.messages.map { it.id })
+    }
+
+    @Test
+    fun receivedMessageKeepsAnotherSendWithTheSameContentPending() {
+        val first = message("optimistic-1", clientMessageId = "optimistic-1")
+        val second = message("optimistic-2", clientMessageId = "optimistic-2")
+        val state = MainStore.State(selectedChannelId = 10, messages = listOf(second, first))
+
+        val result = state.reduceReceivedMessage(message("m1", clientMessageId = "optimistic-1"))
+
+        assertEquals(listOf("m1", "optimistic-2"), result.messages.map { it.id })
+    }
+
+    @Test
+    fun receivedMessageWithoutClientIdConfirmsMatchingAuthorAndContent() {
+        val optimistic = message("optimistic-1", clientMessageId = "optimistic-1")
+        val received = message("m1")
+
+        assertTrue(received.confirms(optimistic))
+        assertFalse(received.copy(authorId = 3).confirms(optimistic))
+        assertFalse(received.copy(content = "다음 메시지").confirms(optimistic))
     }
 
     @Test

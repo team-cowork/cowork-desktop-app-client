@@ -4,7 +4,6 @@ import com.cowork.desktop.client.domain.model.ChatAttachment
 import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.ChatReaction
 import com.cowork.desktop.client.domain.model.MentionedChatMessage
-import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.WebhookAuthor
 import com.cowork.desktop.client.data.network.CoworkPinnedTrustManager
 import io.socket.client.IO
@@ -442,13 +441,6 @@ private fun JSONObject.toMentionedMessage(): MentionedChatMessage? {
 private fun JSONObject.toWebhookAuthor(): WebhookAuthor? {
     val id = longOrNull("id") ?: return null
     return WebhookAuthor(id = id, name = optString("name"), avatarUrl = stringOrNull("avatarUrl"))
-}
-
-private fun String.toMessageType(): MessageType = when (uppercase()) {
-    "TEXT" -> MessageType.Text
-    "FILE" -> MessageType.File
-    "SYSTEM" -> MessageType.System
-    else -> MessageType.Unknown
 }
 
 private fun Any?.toErrorMessage(fallback: String): String = when (this) {

@@ -16,7 +16,6 @@ import com.cowork.desktop.client.domain.model.MentionedChatMessage
 import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.WebhookAuthor
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
@@ -27,18 +26,12 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 
 class ChatApi(
     private val client: HttpClient,
@@ -61,7 +54,7 @@ class ChatApi(
             around?.let { parameter("around", it) }
             parentMessageId?.let { parameter("parentMessageId", it) }
             threadId?.let { parameter("threadId", it) }
-        }.bodyPayload<List<MessageResponse>>().map(MessageResponse::toDomain)
+        }.bodyDataOrSelf<List<MessageResponse>>().map(MessageResponse::toDomain)
 
     suspend fun sendMessage(
         accessToken: String,
@@ -124,7 +117,7 @@ class ChatApi(
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
             setBody(FileUploadUrlRequest(filename, contentType, size))
-        }.bodyPayload<FileUploadResponse>().toDomain()
+        }.bodyDataOrSelf<FileUploadResponse>().toDomain()
 
     suspend fun putFile(upload: ChatFileUpload, bytes: ByteArray) {
         client.put(upload.uploadUrl) {
@@ -140,12 +133,12 @@ class ChatApi(
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
             setBody(ConfirmFileUploadRequest(objectKey))
-        }.bodyPayload<ConfirmFileUploadResponse>().objectKey
+        }.bodyDataOrSelf<ConfirmFileUploadResponse>().objectKey
 
     suspend fun getAttachmentDownloadUrl(accessToken: String, channelId: Long, messageId: String, attachmentIndex: Int): String =
         client.get("$baseUrl/channels/$channelId/messages/${messageId.encodeURLPathPart()}/attachments/$attachmentIndex/download-url") {
             bearerAuth(accessToken)
-        }.bodyPayload<AttachmentDownloadResponse>().downloadUrl
+        }.bodyDataOrSelf<AttachmentDownloadResponse>().downloadUrl
 
     suspend fun getFiles(
         accessToken: String,
@@ -157,7 +150,7 @@ class ChatApi(
             bearerAuth(accessToken)
             before?.let { parameter("before", it) }
             parameter("limit", limit)
-        }.bodyPayload<FileListResponse>().toDomain()
+        }.bodyDataOrSelf<FileListResponse>().toDomain()
 
     suspend fun deleteFile(accessToken: String, channelId: Long, fileId: String) {
         client.delete("$baseUrl/channels/$channelId/files/${fileId.encodeURLPathPart()}") {
@@ -168,7 +161,7 @@ class ChatApi(
     suspend fun pinMessage(accessToken: String, channelId: Long, messageId: String): ChatMessage =
         client.post("$baseUrl/channels/$channelId/pins/$messageId") {
             bearerAuth(accessToken)
-        }.bodyPayload<MessageResponse>().toDomain()
+        }.bodyDataOrSelf<MessageResponse>().toDomain()
 
     suspend fun unpinMessage(accessToken: String, channelId: Long, messageId: String) {
         client.delete("$baseUrl/channels/$channelId/pins/$messageId") {
@@ -179,7 +172,7 @@ class ChatApi(
     suspend fun getPinnedMessages(accessToken: String, channelId: Long): List<ChatMessage> =
         client.get("$baseUrl/channels/$channelId/pins") {
             bearerAuth(accessToken)
-        }.bodyPayload<List<MessageResponse>>().map(MessageResponse::toDomain)
+        }.bodyDataOrSelf<List<MessageResponse>>().map(MessageResponse::toDomain)
 
     suspend fun addReaction(accessToken: String, channelId: Long, messageId: String, emoji: String) {
         client.post("$baseUrl/channels/$channelId/messages/$messageId/reactions") {
@@ -212,7 +205,7 @@ class ChatApi(
     suspend fun getTeamUnread(accessToken: String, teamId: Long): List<ChannelUnreadCount> =
         client.get("$baseUrl/teams/$teamId/unread") {
             bearerAuth(accessToken)
-        }.bodyPayload<List<UnreadCountResponse>>().map(UnreadCountResponse::toDomain)
+        }.bodyDataOrSelf<List<UnreadCountResponse>>().map(UnreadCountResponse::toDomain)
 
     suspend fun searchTeamMessages(
         accessToken: String,
@@ -223,7 +216,7 @@ class ChatApi(
             bearerAuth(accessToken)
             parameter("teamId", teamId)
             addSearchParameters(query)
-        }.bodyPayload<SearchMessagesResponse>().toDomain()
+        }.bodyDataOrSelf<SearchMessagesResponse>().toDomain()
 
     suspend fun searchProjectMessages(
         accessToken: String,
@@ -233,7 +226,7 @@ class ChatApi(
         client.get("$baseUrl/projects/$projectId/messages/search") {
             bearerAuth(accessToken)
             addSearchParameters(query)
-        }.bodyPayload<SearchMessagesResponse>().toDomain()
+        }.bodyDataOrSelf<SearchMessagesResponse>().toDomain()
 
     suspend fun createGithubIssue(
         accessToken: String,
@@ -251,12 +244,12 @@ class ChatApi(
                     payload = GithubIssuePayload(projectId, title, body),
                 ),
             )
-        }.bodyPayload<QueuedResponse>().queued
+        }.bodyDataOrSelf<QueuedResponse>().queued
 
     suspend fun getDms(accessToken: String): List<DirectMessageConversation> =
         client.get("$baseUrl/dms") {
             bearerAuth(accessToken)
-        }.bodyPayload<List<DmResponse>>().map(DmResponse::toDomain)
+        }.bodyDataOrSelf<List<DmResponse>>().map(DmResponse::toDomain)
 
     suspend fun hideDm(accessToken: String, channelId: Long) {
         client.delete("$baseUrl/dms/$channelId") {
@@ -279,7 +272,7 @@ class ChatApi(
     suspend fun getBlockedUserIds(accessToken: String): List<Long> =
         client.get("$baseUrl/block") {
             bearerAuth(accessToken)
-        }.bodyPayload()
+        }.bodyDataOrSelf()
 
     private fun HttpRequestBuilder.addSearchParameters(query: ChatMessageSearchQuery) {
         parameter("q", query.query)
@@ -594,26 +587,12 @@ class ChatApi(
         )
     }
 
-    private suspend inline fun <reified T> HttpResponse.bodyPayload(): T {
-        val response = body<JsonElement>()
-        val payload = (response as? JsonObject)
-            ?.get("data")
-            ?.takeUnless { it is JsonNull }
-            ?: response
-        return responseJson.decodeFromJsonElement(payload)
-    }
-
     companion object {
         const val MESSAGE_PAGE_SIZE = 100
-
-        private val responseJson = Json {
-            ignoreUnknownKeys = true
-            isLenient = true
-        }
     }
 }
 
-private fun String.toMessageType(): MessageType = when (uppercase()) {
+internal fun String.toMessageType(): MessageType = when (uppercase()) {
     "TEXT" -> MessageType.Text
     "FILE" -> MessageType.File
     "SYSTEM" -> MessageType.System

@@ -32,6 +32,13 @@ class UserPreferenceContractTest {
         DefaultPreferenceRepository(FakeAuthRepository(), PreferenceApi(createHttpClient(engine), "https://gw.test/api/preference"))
 
     @Test
+    fun nullDataFallsBackToProfileFields() = runBlocking {
+        val engine = engine("""{"code":200,"message":"OK","data":null,"id":7,"name":"Kim"}""")
+
+        assertEquals(7L, userRepository(engine).getMyProfile()?.id)
+    }
+
+    @Test
     fun statusUpdateSendsCustomStatusAndKeepsExpiryWhenNotGiven() = runBlocking<Unit> {
         val engine = engine(USER_JSON)
 
