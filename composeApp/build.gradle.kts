@@ -65,6 +65,8 @@ kotlin {
             implementation(libs.kotlinx.coroutinesSwing)
             implementation(libs.ktor.clientCio)
             implementation(libs.socketio.client)
+            // Windows 11 창 모서리를 둥글게 요청하는 DWM 호출에 쓴다.
+            implementation(libs.jna)
         }
     }
 }

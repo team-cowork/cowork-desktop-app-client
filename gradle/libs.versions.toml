@@ -3,6 +3,7 @@ composeHotReload = "1.0.0"
 socketio-client = "2.1.0"
 composeMultiplatform = "1.10.3"
 decompose = "3.3.0"
+jna = "5.19.1"
 junit = "4.13.2"
 koin = "4.1.0"
 kotlin = "2.3.20"
@@ -32,6 +33,7 @@ ktor-clientContentNegotiation = { module = "io.ktor:ktor-client-content-negotiat
 ktor-clientLogging = { module = "io.ktor:ktor-client-logging", version.ref = "ktor" }
 ktor-serializationJson = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 socketio-client = { module = "io.socket:socket.io-client", version.ref = "socketio-client" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 decompose-core = { module = "com.arkivanov.decompose:decompose", version.ref = "decompose" }
 decompose-compose = { module = "com.arkivanov.decompose:extensions-compose", version.ref = "decompose" }
 mvikotlin-core = { module = "com.arkivanov.mvikotlin:mvikotlin", version.ref = "mvikotlin" }
