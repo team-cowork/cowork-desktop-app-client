@@ -3173,6 +3173,7 @@ internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.n
 @Composable
 internal fun MessageContent(content: String) {
     val body = MaterialTheme.typography.bodyMedium
+    val githubLinks = remember(content) { githubCodeLinks(content) }
     SelectionContainer {
         Column {
             Markdown(
@@ -3203,6 +3204,7 @@ internal fun MessageContent(content: String) {
                     codeBlock = { MarkdownCodeBlock(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
                 ),
             )
+            githubLinks.forEach { GithubCodeEmbed(it) }
         }
     }
 }

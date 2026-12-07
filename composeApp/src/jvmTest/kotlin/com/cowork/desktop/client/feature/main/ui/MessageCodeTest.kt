@@ -7,6 +7,32 @@ import kotlin.test.assertNull
 
 class MessageCodeTest {
     @Test
+    fun findsOnlyGithubFileLinksWithLines() {
+        val content = """
+            보세요 https://github.com/team-cowork/cowork-server/blob/main/cowork-chat/src/app.ts#L10-L20
+            [링크](https://github.com/a/b.c/blob/feature/x/README.md?plain=1#L5)
+            줄 없음 https://github.com/a/b/blob/main/x.kt
+            저장소 https://github.com/a/b
+        """.trimIndent()
+
+        val links = githubCodeLinks(content)
+
+        assertEquals(2, links.size)
+        assertEquals("team-cowork/cowork-server", links[0].repository)
+        assertEquals("https://raw.githubusercontent.com/team-cowork/cowork-server/main/cowork-chat/src/app.ts", links[0].rawUrl)
+        assertEquals("app.ts", links[0].fileName)
+        assertEquals("L10-L20", links[0].lineLabel)
+        assertEquals("https://raw.githubusercontent.com/a/b.c/feature/x/README.md", links[1].rawUrl)
+        assertEquals(5, links[1].endLine)
+        assertEquals("L5", links[1].lineLabel)
+    }
+
+    @Test
+    fun reversedRangeShowsStartLineOnly() {
+        assertEquals(7, githubCodeLinks("https://github.com/a/b/blob/main/x.kt#L7-L3").single().endLine)
+    }
+
+    @Test
     fun resolvesShortAndFullLanguageNames() {
         assertEquals(SyntaxLanguage.KOTLIN, syntaxLanguage("kt"))
         assertEquals(SyntaxLanguage.KOTLIN, syntaxLanguage("Kotlin"))
