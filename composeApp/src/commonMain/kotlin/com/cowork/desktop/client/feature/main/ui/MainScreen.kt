@@ -171,6 +171,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 // status colors resolved at composition time via coworkExtendedColors
 
@@ -1960,8 +1967,7 @@ private fun ThreadDetailDialog(
                         reverseLayout = true,
                     ) {
                         itemsIndexed(threadMessages, key = { _, m -> m.id }) { index, message ->
-                            val showHeader = index == threadMessages.lastIndex ||
-                                threadMessages[index + 1].authorKey != message.authorKey
+                            val showHeader = message.startsGroupAfter(threadMessages.getOrNull(index + 1))
                             MessageRow(
                                 message = message,
                                 showHeader = showHeader,
@@ -2423,8 +2429,7 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
             reverseLayout = true,
         ) {
             itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
-                val showHeader = index == state.messages.lastIndex ||
-                    state.messages[index + 1].authorKey != message.authorKey
+                val showHeader = message.startsGroupAfter(state.messages.getOrNull(index + 1))
                 MessageRow(
                     message = message,
                     showHeader = showHeader,
@@ -2849,12 +2854,9 @@ private fun MessageRow(
     val canEdit = !isOptimistic && state.canEditMessage(message.authorId)
     val canDelete = !isOptimistic && state.canDeleteMessage(message.authorId)
     val canPin = !isOptimistic && ((message.authorId != null && message.authorId == state.accountId) || state.isSystemAdmin)
-    val httpClient = koinInject<HttpClient>()
     val chatRepository = koinInject<ChatRepository>()
     val threadRepository = koinInject<ThreadRepository>()
     val scope = rememberCoroutineScope()
-    val avatarImage = rememberRemoteImageBitmap(avatarUrl, httpClient)
-    val avatarSize = 36.dp
     var contextMenuVisible by remember { mutableStateOf(false) }
     var pressOffset by remember { mutableStateOf(DpOffset.Zero) }
     val density = LocalDensity.current
@@ -2897,159 +2899,114 @@ private fun MessageRow(
                 }
             },
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(if (isOptimistic) 0.55f else 1f)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = if (showHeader) 12.dp else 2.dp,
-                    bottom = 0.dp,
-                ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        MessageLayout(
+            showHeader = showHeader,
+            displayName = displayName,
+            avatarUrl = avatarUrl,
+            createdAt = message.createdAt,
+            modifier = Modifier.alpha(if (isOptimistic) 0.55f else 1f),
         ) {
-            Box(modifier = Modifier.width(avatarSize)) {
-                if (showHeader) {
-                    Surface(
-                        modifier = Modifier.size(avatarSize).clip(CircleShape),
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            if (avatarImage != null) {
-                                Image(
-                                    bitmap = avatarImage,
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                    contentScale = ContentScale.Crop,
-                                )
-                            } else {
-                                Text(
-                                    text = displayName.take(1).uppercase(),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
+            if (isEditing) {
+                OutlinedTextField(
+                    value = state.editingMessageContent,
+                    onValueChange = component::onChangeEditMessageContent,
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = MaterialTheme.typography.bodyMedium,
+                    singleLine = false,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        imeAction = androidx.compose.ui.text.input.ImeAction.Default,
+                    ),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = component::onSubmitEditMessage,
+                        enabled = state.editingMessageContent.isNotBlank(),
+                    ) { Text("저장", style = MaterialTheme.typography.labelSmall) }
+                    TextButton(onClick = component::onCancelEditMessage) {
+                        Text("취소", style = MaterialTheme.typography.labelSmall)
                     }
                 }
-            }
-
-            Column(modifier = Modifier.weight(1f)) {
-                if (showHeader) {
+            } else {
+                if (message.isPinned || message.isEdited) {
                     Text(
-                        text = displayName,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
+                        listOfNotNull(
+                            "고정됨".takeIf { message.isPinned },
+                            "수정됨".takeIf { message.isEdited },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
                 }
-
-                if (isEditing) {
-                    OutlinedTextField(
-                        value = state.editingMessageContent,
-                        onValueChange = component::onChangeEditMessageContent,
-                        modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        singleLine = false,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            imeAction = androidx.compose.ui.text.input.ImeAction.Default,
-                        ),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(
-                            onClick = component::onSubmitEditMessage,
-                            enabled = state.editingMessageContent.isNotBlank(),
-                        ) { Text("저장", style = MaterialTheme.typography.labelSmall) }
-                        TextButton(onClick = component::onCancelEditMessage) {
-                            Text("취소", style = MaterialTheme.typography.labelSmall)
-                        }
-                    }
-                } else {
-                    if (message.isPinned || message.isEdited) {
+                message.mentionedMessage?.let { quoted ->
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), shape = RoundedCornerShape(6.dp)) {
                         Text(
-                            listOfNotNull(
-                                "고정됨".takeIf { message.isPinned },
-                                "수정됨".takeIf { message.isEdited },
-                            ).joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            "${authorLabel(quoted.authorId, quoted.webhook)}: ${quoted.content}",
+                            modifier = Modifier.fillMaxWidth().padding(7.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    message.mentionedMessage?.let { quoted ->
-                        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), shape = RoundedCornerShape(6.dp)) {
+                    Spacer(Modifier.height(4.dp))
+                }
+                SelectionContainer {
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+                val attachments = message.attachments
+                if (attachments.isNotEmpty()) {
+                    val uriHandler = LocalUriHandler.current
+                    Spacer(Modifier.height(6.dp))
+                    attachments.forEachIndexed { attachmentIndex, attachment ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                scope.launch {
+                                    runCatching {
+                                        chatRepository.getAttachmentDownloadUrl(message.channelId, message.id, attachmentIndex)
+                                    }.onSuccess { uriHandler.openUri(it) }
+                                        .onFailure { actionError = it.userMessage() }
+                                }
+                            },
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f),
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
                             Text(
-                                "${authorLabel(quoted.authorId, quoted.webhook)}: ${quoted.content}",
-                                modifier = Modifier.fillMaxWidth().padding(7.dp),
+                                "${attachment.name} · ${attachment.size} bytes",
+                                modifier = Modifier.padding(9.dp),
                                 style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         Spacer(Modifier.height(4.dp))
                     }
-                    SelectionContainer {
-                        Text(
-                            text = message.content,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    val attachments = message.attachments
-                    if (attachments.isNotEmpty()) {
-                        val uriHandler = LocalUriHandler.current
-                        Spacer(Modifier.height(6.dp))
-                        attachments.forEachIndexed { attachmentIndex, attachment ->
+                }
+                if (message.reactions.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        message.reactions.forEach { reaction ->
                             Surface(
-                                modifier = Modifier.fillMaxWidth().clickable {
+                                modifier = Modifier.clickable {
                                     scope.launch {
                                         runCatching {
-                                            chatRepository.getAttachmentDownloadUrl(message.channelId, message.id, attachmentIndex)
-                                        }.onSuccess { uriHandler.openUri(it) }
+                                            if (reaction.myReaction) chatRepository.removeReaction(message.channelId, message.id, reaction.emoji)
+                                            else chatRepository.addReaction(message.channelId, message.id, reaction.emoji)
+                                        }.onSuccess { component.onChannelClick(message.channelId) }
                                             .onFailure { actionError = it.userMessage() }
                                     }
                                 },
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f),
-                                shape = RoundedCornerShape(8.dp),
+                                color = if (reaction.myReaction) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(10.dp),
                             ) {
-                                Text(
-                                    "${attachment.name} · ${attachment.size} bytes",
-                                    modifier = Modifier.padding(9.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                        }
-                    }
-                    if (message.reactions.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            message.reactions.forEach { reaction ->
-                                Surface(
-                                    modifier = Modifier.clickable {
-                                        scope.launch {
-                                            runCatching {
-                                                if (reaction.myReaction) chatRepository.removeReaction(message.channelId, message.id, reaction.emoji)
-                                                else chatRepository.addReaction(message.channelId, message.id, reaction.emoji)
-                                            }.onSuccess { component.onChannelClick(message.channelId) }
-                                                .onFailure { actionError = it.userMessage() }
-                                        }
-                                    },
-                                    color = if (reaction.myReaction) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(10.dp),
-                                ) {
-                                    Text("${reaction.emoji} ${reaction.count}", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
-                                }
+                                Text("${reaction.emoji} ${reaction.count}", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
                             }
                         }
                     }
-                    actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
                 }
+                actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall) }
             }
         }
 
@@ -3171,6 +3128,104 @@ internal fun authorLabel(
 // 작성자 묶음 표시용. 웹훅끼리는 authorId가 모두 null이라 webhook id까지 비교한다.
 private val com.cowork.desktop.client.domain.model.ChatMessage.authorKey
     get() = authorId to webhook?.id
+
+private val MessageGroupWindow = Duration.ofMinutes(7)
+
+/** 디스코드처럼 같은 작성자가 7분 안에 이어 보낸 메시지는 앞 메시지 아래에 머리글 없이 쌓는다. */
+internal fun com.cowork.desktop.client.domain.model.ChatMessage.startsGroupAfter(
+    previous: com.cowork.desktop.client.domain.model.ChatMessage?,
+): Boolean = previous == null || previous.authorKey != authorKey ||
+    Duration.between(messageDateTime(previous.createdAt), messageDateTime(createdAt)).abs() > MessageGroupWindow
+
+// 채팅 서버는 UTC(Z)로, 다른 API는 오프셋 없이 내려주므로 둘 다 현재 시간대로 맞춘다.
+// 아직 저장되지 않은 메시지는 createdAt이 없어 지금 보낸 것으로 본다.
+internal fun messageDateTime(createdAt: String?): LocalDateTime =
+    createdAt?.let { text ->
+        runCatching { OffsetDateTime.parse(text).atZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime() }
+            .recoverCatching { LocalDateTime.parse(text) }
+            .getOrNull()
+    } ?: LocalDateTime.now()
+
+internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.now()): String {
+    val time = messageDateTime(createdAt)
+    val clock = time.format(DateTimeFormatter.ofPattern("a hh:mm", Locale.KOREAN))
+    return when (time.toLocalDate()) {
+        today -> clock
+        today.minusDays(1) -> "어제 $clock"
+        else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ", Locale.KOREAN)) + clock
+    }
+}
+
+/** 메시지 묶음의 첫 줄에만 아바타, 이름, 보낸 시각을 보여 준다. */
+@Composable
+internal fun MessageLayout(
+    showHeader: Boolean,
+    displayName: String,
+    avatarUrl: String?,
+    createdAt: String?,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val avatarImage = rememberRemoteImageBitmap(avatarUrl, koinInject())
+    val avatarSize = 40.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(modifier)
+            .padding(start = 16.dp, end = 16.dp, top = if (showHeader) 14.dp else 1.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(modifier = Modifier.width(avatarSize)) {
+            if (showHeader) {
+                Surface(
+                    modifier = Modifier.size(avatarSize).clip(CircleShape),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        if (avatarImage != null) {
+                            Image(
+                                bitmap = avatarImage,
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                contentScale = ContentScale.Crop,
+                            )
+                        } else {
+                            Text(
+                                text = displayName.take(1).uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            if (showHeader) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = displayName,
+                        modifier = Modifier.alignByBaseline(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = messageTimeLabel(createdAt),
+                        modifier = Modifier.alignByBaseline(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+            content()
+        }
+    }
+}
 
 @Composable
 private fun EmptyPaneText(text: String) {
