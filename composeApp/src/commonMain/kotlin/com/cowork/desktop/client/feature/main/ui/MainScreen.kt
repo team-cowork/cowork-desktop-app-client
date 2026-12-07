@@ -178,7 +178,6 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 // status colors resolved at composition time via coworkExtendedColors
 
@@ -3155,11 +3154,12 @@ internal fun messageDateTime(createdAt: String?): LocalDateTime =
 
 internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.now()): String {
     val time = messageDateTime(createdAt)
-    val clock = time.format(DateTimeFormatter.ofPattern("a hh:mm", Locale.KOREAN))
+    // 설치본의 경량 런타임에는 한국어 로캘 데이터가 없어 a 패턴이 AM/PM으로 나오므로 직접 붙인다.
+    val clock = (if (time.hour < 12) "오전 " else "오후 ") + time.format(DateTimeFormatter.ofPattern("hh:mm"))
     return when (time.toLocalDate()) {
         today -> clock
         today.minusDays(1) -> "어제 $clock"
-        else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ", Locale.KOREAN)) + clock
+        else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ")) + clock
     }
 }
 
