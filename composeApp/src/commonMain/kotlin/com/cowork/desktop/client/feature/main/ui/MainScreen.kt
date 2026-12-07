@@ -116,6 +116,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -178,6 +181,12 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownAnnotator
+import com.mikepenz.markdown.model.markdownAnnotatorConfig
+import com.mikepenz.markdown.model.rememberMarkdownState
 
 // status colors resolved at composition time via coworkExtendedColors
 
@@ -2956,13 +2965,7 @@ private fun MessageRow(
                     }
                     Spacer(Modifier.height(4.dp))
                 }
-                SelectionContainer {
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
+                MessageContent(message.content)
                 val attachments = message.attachments
                 if (attachments.isNotEmpty()) {
                     val uriHandler = LocalUriHandler.current
@@ -3160,6 +3163,37 @@ internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.n
         today -> clock
         today.minusDays(1) -> "어제 $clock"
         else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ")) + clock
+    }
+}
+
+/** 메시지 본문의 마크다운을 그린다. 채팅처럼 줄바꿈은 그대로 두고 제목은 본문에 맞게 줄인다. */
+@Composable
+internal fun MessageContent(content: String) {
+    val body = MaterialTheme.typography.bodyMedium
+    SelectionContainer {
+        Markdown(
+            // 짧은 메시지라 바로 파싱해 목록 높이가 나중에 바뀌지 않게 한다.
+            markdownState = rememberMarkdownState(content, immediate = true),
+            colors = markdownColor(text = MaterialTheme.colorScheme.onBackground),
+            typography = markdownTypography(
+                h1 = MaterialTheme.typography.titleLarge,
+                h2 = MaterialTheme.typography.titleMedium,
+                h3 = MaterialTheme.typography.titleSmall,
+                h4 = MaterialTheme.typography.titleSmall,
+                h5 = MaterialTheme.typography.titleSmall,
+                h6 = MaterialTheme.typography.titleSmall,
+                text = body,
+                paragraph = body,
+                ordered = body,
+                bullet = body,
+                list = body,
+                quote = body,
+                code = body.copy(fontFamily = FontFamily.Monospace),
+                textLink = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            annotator = markdownAnnotator(markdownAnnotatorConfig(eolAsNewLine = true)),
+        )
     }
 }
 

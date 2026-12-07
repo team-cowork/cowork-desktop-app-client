@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -185,13 +184,7 @@ internal fun DirectMessagePane(
                                     createdAt = message.createdAt,
                                     modifier = Modifier.alpha(if (message.id.startsWith("optimistic-")) 0.55f else 1f),
                                 ) {
-                                    SelectionContainer {
-                                        Text(
-                                            text = message.content,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                        )
-                                    }
+                                    MessageContent(message.content)
                                 }
                             }
                             if (hasMore) {
