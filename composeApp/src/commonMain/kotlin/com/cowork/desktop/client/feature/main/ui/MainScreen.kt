@@ -118,7 +118,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -181,11 +180,15 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
+import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
 
 // status colors resolved at composition time via coworkExtendedColors
@@ -3171,29 +3174,36 @@ internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.n
 internal fun MessageContent(content: String) {
     val body = MaterialTheme.typography.bodyMedium
     SelectionContainer {
-        Markdown(
-            // 짧은 메시지라 바로 파싱해 목록 높이가 나중에 바뀌지 않게 한다.
-            markdownState = rememberMarkdownState(content, immediate = true),
-            colors = markdownColor(text = MaterialTheme.colorScheme.onBackground),
-            typography = markdownTypography(
-                h1 = MaterialTheme.typography.titleLarge,
-                h2 = MaterialTheme.typography.titleMedium,
-                h3 = MaterialTheme.typography.titleSmall,
-                h4 = MaterialTheme.typography.titleSmall,
-                h5 = MaterialTheme.typography.titleSmall,
-                h6 = MaterialTheme.typography.titleSmall,
-                text = body,
-                paragraph = body,
-                ordered = body,
-                bullet = body,
-                list = body,
-                quote = body,
-                code = body.copy(fontFamily = FontFamily.Monospace),
-                textLink = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
-            ),
-            modifier = Modifier.fillMaxWidth(),
-            annotator = markdownAnnotator(markdownAnnotatorConfig(eolAsNewLine = true)),
-        )
+        Column {
+            Markdown(
+                // 짧은 메시지라 바로 파싱해 목록 높이가 나중에 바뀌지 않게 한다.
+                markdownState = rememberMarkdownState(content, immediate = true),
+                colors = markdownColor(text = MaterialTheme.colorScheme.onBackground),
+                typography = markdownTypography(
+                    h1 = MaterialTheme.typography.titleLarge,
+                    h2 = MaterialTheme.typography.titleMedium,
+                    h3 = MaterialTheme.typography.titleSmall,
+                    h4 = MaterialTheme.typography.titleSmall,
+                    h5 = MaterialTheme.typography.titleSmall,
+                    h6 = MaterialTheme.typography.titleSmall,
+                    text = body,
+                    paragraph = body,
+                    ordered = body,
+                    bullet = body,
+                    list = body,
+                    quote = body,
+                    textLink = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                // 채팅 메시지라 목록 항목 사이를 본문 줄 간격만큼만 둔다.
+                padding = markdownPadding(list = 0.dp, listItemTop = 0.dp, listItemBottom = 0.dp),
+                annotator = markdownAnnotator(markdownAnnotatorConfig(eolAsNewLine = true)),
+                components = markdownComponents(
+                    codeFence = { MarkdownCodeFence(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+                    codeBlock = { MarkdownCodeBlock(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+                ),
+            )
+        }
     }
 }
 

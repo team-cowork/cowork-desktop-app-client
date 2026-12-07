@@ -35,6 +35,8 @@ kotlin {
             implementation(projects.shared)
             // 0.41.0부터는 Kotlin 2.3.21 이상을 요구하므로 프로젝트 Kotlin 버전과 같은 0.40.0을 쓴다.
             implementation(libs.markdownRenderer.m3)
+            // 코드 블록과 GitHub 코드 임베드의 구문 강조에 쓴다.
+            implementation(libs.highlights)
 
             // Decompose
             implementation(libs.decompose.core)
