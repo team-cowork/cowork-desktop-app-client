@@ -17,22 +17,15 @@ class ThreadApi(
     private val client: HttpClient,
     private val baseUrl: String,
 ) {
-    suspend fun getThreads(accessToken: String, channelId: Long, includeArchived: Boolean = false): List<Thread> {
-        val result = mutableListOf<ThreadResponse>()
-        var page = 0
-        while (true) {
-            val pageData = client.get("$baseUrl/channels/$channelId/threads") {
+    suspend fun getThreads(accessToken: String, channelId: Long, includeArchived: Boolean = false): List<Thread> =
+        fetchAllPages { page ->
+            client.get("$baseUrl/channels/$channelId/threads") {
                 bearerAuth(accessToken)
                 parameter("includeArchived", includeArchived)
                 parameter("size", PAGE_SIZE)
                 parameter("page", page)
-            }.bodyPayload<PageResponse<ThreadResponse>?>() ?: break
-            result.addAll(pageData.content)
-            if (page >= pageData.totalPages - 1) break
-            page++
-        }
-        return result.map(ThreadResponse::toDomain)
-    }
+            }.bodyPayload<PageResponse<ThreadResponse>?>()
+        }.map(ThreadResponse::toDomain)
 
     suspend fun createThread(accessToken: String, channelId: Long, name: String, parentMessageId: String): Thread =
         client.post("$baseUrl/channels/$channelId/threads") {
