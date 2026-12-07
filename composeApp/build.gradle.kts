@@ -92,6 +92,7 @@ compose.desktop {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "cowork"
             packageVersion = coworkAppVersion
+            vendor = "team-cowork"
             // Windows 패키지에서도 기존 로그인용 루프백 콜백 서버를 실행한다.
             modules("jdk.httpserver")
 
@@ -117,6 +118,12 @@ compose.desktop {
 
             windows {
                 iconFile.set(project.file("icons/AppIcon_windows.ico"))
+                shortcut = true
+                menu = true
+                menuGroup = "cowork"
+                // jpackage는 지정하지 않으면 제조사와 앱 이름으로 업그레이드 코드를 만든다.
+                // 제조사를 지정하기 전 1.0.0 값으로 고정해 새 MSI가 기존 설치를 교체하게 한다.
+                upgradeUuid = "C72E3128-4D0C-3D86-B93C-0205170A6BF0"
             }
         }
 
