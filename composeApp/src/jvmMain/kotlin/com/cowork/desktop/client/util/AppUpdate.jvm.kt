@@ -85,8 +85,8 @@ actual suspend fun installRelease(release: AppRelease) {
 
 // 앱이 종료된 뒤에도 남는 PowerShell이 MSI 설치가 끝나길 기다렸다가 앱을 다시 실행한다.
 // 설치를 취소하거나 실패해도 기존 앱이 남아 있으므로 그대로 다시 실행한다.
-// /passive는 설치 마법사 없이 진행 막대만 보여 준다. Program Files 설치라 관리자 권한 확인 창은 남는다.
-// /qn은 권한 확인 창을 띄울 수 없어 실패하므로 쓰지 않는다. 앱을 다시 실행하므로 /norestart로 재부팅을 막는다.
+// /passive는 설치 마법사 없이 진행 막대만 보여 줘 앱이 꺼진 동안 업데이트 중임을 알린다.
+// 사용자 폴더 설치라 관리자 권한 확인 창도 뜨지 않는다. 앱을 다시 실행하므로 /norestart로 재부팅을 막는다.
 private fun windowsInstallCommand(installer: File): ProcessBuilder {
     val script = """
         Start-Process msiexec.exe -ArgumentList '/i', ('"{0}"' -f ${'$'}env:COWORK_UPDATE_INSTALLER), '/passive', '/norestart' -Wait

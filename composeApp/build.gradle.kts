@@ -121,6 +121,8 @@ compose.desktop {
                 shortcut = true
                 menu = true
                 menuGroup = "cowork"
+                // 사용자 폴더에 설치해 설치와 업데이트에 관리자 권한을 요구하지 않는다.
+                perUserInstall = true
                 // jpackage는 지정하지 않으면 제조사와 앱 이름으로 업그레이드 코드를 만든다.
                 // 제조사를 지정하기 전 1.0.0 값으로 고정해 새 MSI가 기존 설치를 교체하게 한다.
                 upgradeUuid = "C72E3128-4D0C-3D86-B93C-0205170A6BF0"
