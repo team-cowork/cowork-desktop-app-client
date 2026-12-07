@@ -11,7 +11,10 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.util.cio.writeChannel
 import io.ktor.utils.io.copyAndClose
+import java.io.File
 import java.nio.file.Files
+import java.nio.file.Path
+import java.util.Base64
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,9 +76,28 @@ actual suspend fun installRelease(release: AppRelease) {
         directory.deleteRecursively()
         throw e
     }
-    val command = if (isWindows) listOf("msiexec", "/i", installer.path) else listOf("open", installer.path)
-    withContext(Dispatchers.IO) { ProcessBuilder(command).start() }
+    val builder = if (isWindows) windowsInstallCommand(installer) else ProcessBuilder("open", installer.path)
+    withContext(Dispatchers.IO) { builder.directory(directory).start() }
     // Windows는 MSI 설치 프로그램이 앱을 교체하고, macOS는 DMG만 열리므로 사용자가 앱을 Applications로 끌어 교체한다.
     // 두 경우 모두 실행 중인 앱 파일을 교체할 수 있도록 종료한다.
     exitProcess(0)
+}
+
+// 앱이 종료된 뒤에도 남는 PowerShell이 MSI 설치 창이 닫히길 기다렸다가 앱을 다시 실행한다.
+// 설치를 취소하거나 실패해도 기존 앱이 남아 있으므로 그대로 다시 실행한다.
+private fun windowsInstallCommand(installer: File): ProcessBuilder {
+    val script = """
+        Start-Process msiexec.exe -ArgumentList '/i', ('"{0}"' -f ${'$'}env:COWORK_UPDATE_INSTALLER) -Wait
+        if (${'$'}env:COWORK_UPDATE_LAUNCHER) { Start-Process ${'$'}env:COWORK_UPDATE_LAUNCHER }
+    """.trimIndent()
+    val encoded = Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
+    val windowsDir = System.getenv("SystemRoot") ?: "C:\\Windows"
+    return ProcessBuilder(
+        Path.of(windowsDir, "System32", "WindowsPowerShell", "v1.0", "powershell.exe").toString(),
+        "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", encoded,
+    ).apply {
+        environment()["COWORK_UPDATE_INSTALLER"] = installer.path
+        // 설치본에서 실행할 때만 jpackage가 실행 파일 경로를 넘긴다.
+        System.getProperty("jpackage.app-path")?.let { environment()["COWORK_UPDATE_LAUNCHER"] = it }
+    }
 }
