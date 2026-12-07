@@ -1869,9 +1869,11 @@ private fun ThreadDetailDialog(
     val threadRepository = koinInject<ThreadRepository>()
     val scope = rememberCoroutineScope()
     var replyDraft by remember(thread.id) { mutableStateOf("") }
+    var isSending by remember(thread.id) { mutableStateOf(false) }
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
     var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
     var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
+    val canReply = !thread.isArchived && thread.status == ThreadStatus.ACTIVE
     val canManageThread = thread.createdBy == state.accountId || state.canManageChannel(state.selectedChannel?.createdBy)
 
     LaunchedEffect(thread.id) {
@@ -1886,6 +1888,59 @@ private fun ThreadDetailDialog(
             }.onFailure { actionError = it.userMessage() }
             isLoadingReplies = false
             delay(5_000)
+        }
+    }
+
+    fun sendReply() {
+        val content = replyDraft.trim()
+        if (content.isEmpty() || isSending || !canReply) return
+        isSending = true
+        scope.launch {
+            val optimisticId = "optimistic-thread-${System.currentTimeMillis()}"
+            val optimistic = com.cowork.desktop.client.domain.model.ChatMessage(
+                id = optimisticId,
+                teamId = state.selectedTeamId,
+                projectId = state.selectedProjectId,
+                channelId = thread.channelId,
+                authorId = state.accountId ?: -1,
+                content = content,
+                parentMessageId = null,
+                threadId = thread.id,
+                type = com.cowork.desktop.client.domain.model.MessageType.Text,
+                fileUrl = null,
+                fileName = null,
+                fileSize = null,
+                createdAt = null,
+                clientMessageId = optimisticId,
+            )
+            val result = runCatching {
+                chatRepository.sendMessage(
+                    channelId = thread.channelId,
+                    teamId = state.selectedTeamId,
+                    projectId = state.selectedProjectId,
+                    content = content,
+                    clientMessageId = optimisticId,
+                    threadId = thread.id,
+                )
+            }
+            isSending = false
+            if (result.isFailure) {
+                actionError = result.exceptionOrNull()?.userMessage()
+                return@launch
+            }
+            replyDraft = ""
+            threadMessages = listOf(optimistic) + threadMessages
+            for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
+                delay(waitMillis)
+                val loaded = runCatching {
+                    loadThreadReplies(chatRepository, thread.channelId, thread.id)
+                }.getOrNull() ?: continue
+                val persisted = loaded.any { it.confirms(optimistic) }
+                threadMessages = if (persisted) loaded else {
+                    (listOf(optimistic) + loaded).distinctBy { it.id }
+                }
+                if (persisted) break
+            }
         }
     }
 
@@ -1978,65 +2033,17 @@ private fun ThreadDetailDialog(
                     }
                 }
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
-                OutlinedTextField(
+                ChatInput(
                     value = replyDraft,
                     onValueChange = { replyDraft = it },
+                    onSend = ::sendReply,
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    placeholder = { Text(if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…") },
-                    enabled = !thread.isArchived && thread.status == ThreadStatus.ACTIVE,
+                    placeholder = if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…",
+                    enabled = canReply,
                     trailingIcon = {
                         TextButton(
-                            onClick = {
-                                val content = replyDraft.trim()
-                                if (content.isEmpty()) return@TextButton
-                                scope.launch {
-                                    val optimisticId = "optimistic-thread-${System.currentTimeMillis()}"
-                                    val optimistic = com.cowork.desktop.client.domain.model.ChatMessage(
-                                        id = optimisticId,
-                                        teamId = state.selectedTeamId,
-                                        projectId = state.selectedProjectId,
-                                        channelId = thread.channelId,
-                                        authorId = state.accountId ?: -1,
-                                        content = content,
-                                        parentMessageId = null,
-                                        threadId = thread.id,
-                                        type = com.cowork.desktop.client.domain.model.MessageType.Text,
-                                        fileUrl = null,
-                                        fileName = null,
-                                        fileSize = null,
-                                        createdAt = null,
-                                        clientMessageId = optimisticId,
-                                    )
-                                    val result = runCatching {
-                                        chatRepository.sendMessage(
-                                            channelId = thread.channelId,
-                                            teamId = state.selectedTeamId,
-                                            projectId = state.selectedProjectId,
-                                            content = content,
-                                            clientMessageId = optimisticId,
-                                            threadId = thread.id,
-                                        )
-                                    }
-                                    if (result.isFailure) {
-                                        actionError = result.exceptionOrNull()?.userMessage()
-                                        return@launch
-                                    }
-                                    replyDraft = ""
-                                    threadMessages = listOf(optimistic) + threadMessages
-                                    for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
-                                        delay(waitMillis)
-                                        val loaded = runCatching {
-                                            loadThreadReplies(chatRepository, thread.channelId, thread.id)
-                                        }.getOrNull() ?: continue
-                                        val persisted = loaded.any { it.confirms(optimistic) }
-                                        threadMessages = if (persisted) loaded else {
-                                            (listOf(optimistic) + loaded).distinctBy { it.id }
-                                        }
-                                        if (persisted) break
-                                    }
-                                }
-                            },
-                            enabled = replyDraft.isNotBlank(),
+                            onClick = ::sendReply,
+                            enabled = canReply && replyDraft.isNotBlank() && !isSending,
                         ) { Text("전송") }
                     },
                 )
@@ -2441,12 +2448,12 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
     }
 
     Spacer(modifier = Modifier.height(16.dp))
-    OutlinedTextField(
+    ChatInput(
         value = state.chatDraft,
         onValueChange = component::onChatDraftChange,
+        onSend = component::onSendChatMessage,
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("메시지 입력...") },
-        singleLine = true,
+        placeholder = "메시지 입력...",
         trailingIcon = {
             IconButton(
                 onClick = component::onSendChatMessage,
@@ -2455,12 +2462,6 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "전송")
             }
         },
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            imeAction = androidx.compose.ui.text.input.ImeAction.Send,
-        ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-            onSend = { component.onSendChatMessage() },
-        ),
     )
 
 

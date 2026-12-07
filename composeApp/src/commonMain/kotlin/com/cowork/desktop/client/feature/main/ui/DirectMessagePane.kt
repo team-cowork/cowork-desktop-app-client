@@ -14,7 +14,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -103,6 +102,60 @@ internal fun DirectMessagePane(
         }
     }
 
+    fun sendMessage() {
+        val content = draft.trim()
+        if (content.isEmpty() || isSending) return
+        isSending = true
+        scope.launch {
+            error = null
+            val optimisticId = "optimistic-dm-${System.currentTimeMillis()}"
+            val optimistic = ChatMessage(
+                id = optimisticId,
+                teamId = null,
+                projectId = null,
+                channelId = channelId,
+                authorId = currentUser?.id ?: -1,
+                content = content,
+                parentMessageId = null,
+                type = MessageType.Text,
+                fileUrl = null,
+                fileName = null,
+                fileSize = null,
+                createdAt = null,
+                clientMessageId = optimisticId,
+            )
+            val result = runCatching {
+                chatRepository.sendMessage(
+                    channelId = channelId,
+                    teamId = null,
+                    content = content,
+                    clientMessageId = optimisticId,
+                )
+            }
+            isSending = false
+            if (result.isFailure) {
+                error = result.exceptionOrNull()?.userMessage()
+                return@launch
+            }
+            draft = ""
+            messages = listOf(optimistic) + messages
+
+            // 서버는 Kafka 큐 등록 직후 응답하므로 저장 완료까지 짧게 재조회한다.
+            for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
+                delay(waitMillis)
+                val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
+                val persisted = loaded.any { it.confirms(optimistic) }
+                val existingWithoutOptimistic = messages.filterNot { it.id == optimisticId }
+                messages = if (persisted) {
+                    (loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)
+                } else {
+                    (listOf(optimistic) + loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)
+                }
+                if (persisted) break
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -167,67 +220,15 @@ internal fun DirectMessagePane(
             }
         }
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(
+        ChatInput(
             value = draft,
             onValueChange = { draft = it },
+            onSend = ::sendMessage,
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("메시지 입력…") },
+            placeholder = "메시지 입력…",
             trailingIcon = {
                 TextButton(
-                    onClick = {
-                        val content = draft.trim()
-                        if (content.isEmpty()) return@TextButton
-                        scope.launch {
-                            isSending = true
-                            error = null
-                            val optimisticId = "optimistic-dm-${System.currentTimeMillis()}"
-                            val optimistic = ChatMessage(
-                                id = optimisticId,
-                                teamId = null,
-                                projectId = null,
-                                channelId = channelId,
-                                authorId = currentUser?.id ?: -1,
-                                content = content,
-                                parentMessageId = null,
-                                type = MessageType.Text,
-                                fileUrl = null,
-                                fileName = null,
-                                fileSize = null,
-                                createdAt = null,
-                                clientMessageId = optimisticId,
-                            )
-                            val result = runCatching {
-                                chatRepository.sendMessage(
-                                    channelId = channelId,
-                                    teamId = null,
-                                    content = content,
-                                    clientMessageId = optimisticId,
-                                )
-                            }
-                            if (result.isFailure) {
-                                error = result.exceptionOrNull()?.userMessage()
-                                isSending = false
-                                return@launch
-                            }
-                            draft = ""
-                            messages = listOf(optimistic) + messages
-                            isSending = false
-
-                            // 서버는 Kafka 큐 등록 직후 응답하므로 저장 완료까지 짧게 재조회한다.
-                            for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
-                                delay(waitMillis)
-                                val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
-                                val persisted = loaded.any { it.confirms(optimistic) }
-                                val existingWithoutOptimistic = messages.filterNot { it.id == optimisticId }
-                                messages = if (persisted) {
-                                    (loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)
-                                } else {
-                                    (listOf(optimistic) + loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)
-                                }
-                                if (persisted) break
-                            }
-                        }
-                    },
+                    onClick = ::sendMessage,
                     enabled = draft.isNotBlank() && !isSending,
                 ) { Text("전송") }
             },
