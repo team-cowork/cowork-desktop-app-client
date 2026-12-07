@@ -21,7 +21,9 @@ enum class TeamRole {
     Owner,
     Admin,
     Member,
-    Unknown,
+    Unknown;
+
+    fun isAtLeastAdmin(): Boolean = this == Owner || this == Admin
 }
 
 data class TeamMember(

@@ -173,6 +173,8 @@ interface MainStore : Store<Intent, State, Label> {
         fun canEditMessage(authorId: Long?): Boolean = (authorId != null && authorId == accountId) || isSystemAdmin
         fun canDeleteMessage(authorId: Long?): Boolean = (authorId != null && authorId == accountId) || isSystemAdmin
 
+        fun canManageChannel(createdBy: Long?): Boolean = selectedTeam?.myRole?.isAtLeastAdmin() == true || createdBy == accountId
+
         val selectedTeam: TeamSummary?
             get() = teams.firstOrNull { it.id == selectedTeamId }
 

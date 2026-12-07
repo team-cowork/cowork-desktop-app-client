@@ -148,7 +148,7 @@ internal fun TeamManagementDialog(
             when (selectedTab) {
                 TeamManagementTab.General -> TeamGeneralPanel(
                     team = team,
-                    canManage = teamSummary.myRole == TeamRole.Owner || teamSummary.myRole == TeamRole.Admin,
+                    canManage = teamSummary.myRole.isAtLeastAdmin(),
                     canDeleteTeam = teamSummary.myRole == TeamRole.Owner,
                     onSave = { name, description ->
                         scope.launch {
@@ -214,7 +214,7 @@ internal fun TeamManagementDialog(
                     members = members,
                     profiles = profiles,
                     roles = roles,
-                    canManage = teamSummary.myRole == TeamRole.Owner || teamSummary.myRole == TeamRole.Admin,
+                    canManage = teamSummary.myRole.isAtLeastAdmin(),
                     currentUserId = currentUserId,
                     onInvite = { userId ->
                         scope.launch {
@@ -254,7 +254,7 @@ internal fun TeamManagementDialog(
 
                 TeamManagementTab.Invites -> TeamInvitesPanel(
                     invites = invites,
-                    canManage = teamSummary.myRole == TeamRole.Owner || teamSummary.myRole == TeamRole.Admin,
+                    canManage = teamSummary.myRole.isAtLeastAdmin(),
                     onCreate = { duration ->
                         scope.launch {
                             runCatching { teamRepository.createInvite(teamSummary.id, duration) }
@@ -273,7 +273,7 @@ internal fun TeamManagementDialog(
 
                 TeamManagementTab.Roles -> TeamRolesPanel(
                     roles = roles,
-                    canManage = teamSummary.myRole == TeamRole.Owner || teamSummary.myRole == TeamRole.Admin,
+                    canManage = teamSummary.myRole.isAtLeastAdmin(),
                     onCreate = { name, color, priority, mentionable, permissions ->
                         scope.launch {
                             runCatching {

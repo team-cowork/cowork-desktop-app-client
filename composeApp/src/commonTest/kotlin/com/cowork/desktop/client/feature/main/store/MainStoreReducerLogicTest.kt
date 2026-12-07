@@ -14,6 +14,18 @@ import kotlin.test.assertTrue
 class MainStoreReducerLogicTest {
 
     @Test
+    fun channelManagementIsAvailableToTeamAdminsOrChannelCreator() {
+        val team = TeamSummary(1L, "팀", null, TeamRole.Member)
+        val state = MainStore.State(teams = listOf(team), selectedTeamId = team.id, accountId = 10L)
+
+        assertTrue(state.canManageChannel(createdBy = 10L))
+        assertFalse(state.canManageChannel(createdBy = 20L))
+        for (role in listOf(TeamRole.Admin, TeamRole.Owner)) {
+            assertTrue(state.copy(teams = listOf(team.copy(myRole = role))).canManageChannel(createdBy = 20L))
+        }
+    }
+
+    @Test
     fun refreshingTeamsKeepsTheDmHomeOrTheUsersSelectedTeam() {
         val teams = listOf(TeamSummary(1L, "팀", null, TeamRole.Member))
         assertNull(MainStore.State().reduceTeamList(teams).selectedTeamId)

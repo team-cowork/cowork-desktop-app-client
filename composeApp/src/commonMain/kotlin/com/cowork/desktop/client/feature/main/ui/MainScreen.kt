@@ -380,7 +380,7 @@ fun MainScreen(component: MainComponent) {
                 ChannelManagementDialog(
                     channel = channel,
                     accountId = state.accountId,
-                    canManage = state.selectedTeam?.myRole?.isAtLeastAdmin() == true || channel.createdBy == state.accountId,
+                    canManage = state.canManageChannel(channel.createdBy),
                     profiles = state.memberProfiles,
                     projects = state.projects,
                     onDismiss = { managedChannelId = null },
@@ -751,7 +751,7 @@ private fun ChannelPane(
                             ChannelRow(
                                 channel = channel,
                                 isSelected = channel.id == state.selectedChannelId && !isDragging,
-                                canManage = state.selectedTeam?.myRole?.isAtLeastAdmin() == true || channel.createdBy == state.accountId,
+                                canManage = state.canManageChannel(channel.createdBy),
                                 onClick = { onChannelClick(channel.id) },
                                 onManage = { onManageChannel(channel.id) },
                                 unreadCount = state.unreadCounts[channel.id] ?: 0,
@@ -1865,9 +1865,7 @@ private fun ThreadDetailDialog(
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
     var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
     var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
-    val canManageThread = thread.createdBy == state.accountId ||
-        state.selectedChannel?.createdBy == state.accountId ||
-        state.selectedTeam?.myRole?.isAtLeastAdmin() == true
+    val canManageThread = thread.createdBy == state.accountId || state.canManageChannel(state.selectedChannel?.createdBy)
 
     LaunchedEffect(thread.id) {
         isLoadingReplies = true
@@ -2353,7 +2351,7 @@ private fun ColumnScope.ChannelWorkspace(state: MainStore.State, channel: Channe
         ChannelType.AccountShare -> AccountShareChannelContent(
             channel = channel,
             accountId = state.accountId,
-            canManageChannel = state.selectedTeam?.myRole?.isAtLeastAdmin() == true || channel.createdBy == state.accountId,
+            canManageChannel = state.canManageChannel(channel.createdBy),
         )
         ChannelType.FileShare -> FileShareChannelContent(
             channel = channel,
@@ -2507,7 +2505,7 @@ private fun ColumnScope.WebhookChannelContent(state: MainStore.State, component:
     var editError by remember { mutableStateOf<String?>(null) }
     // 보안 모드를 켜면 token이 이 응답에만 담기므로 목록을 다시 불러오기 전에 보여 준다.
     var issuedToken by remember(state.selectedChannelId) { mutableStateOf<String?>(null) }
-    val canManage = state.selectedTeam?.myRole?.isAtLeastAdmin() == true || state.selectedChannel?.createdBy == state.accountId
+    val canManage = state.canManageChannel(state.selectedChannel?.createdBy)
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -4127,9 +4125,6 @@ private fun TeamRole.label(): String = when (this) {
     TeamRole.Member -> "MEMBER"
     TeamRole.Unknown -> "UNKNOWN"
 }
-
-private fun TeamRole.isAtLeastAdmin(): Boolean =
-    this == TeamRole.Owner || this == TeamRole.Admin
 
 private fun ChannelType.icon(): ImageVector = when (this) {
     ChannelType.Text -> Icons.Rounded.ChatBubble
