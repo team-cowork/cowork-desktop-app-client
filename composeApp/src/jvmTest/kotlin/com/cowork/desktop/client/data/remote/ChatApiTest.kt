@@ -8,6 +8,7 @@ import com.cowork.desktop.client.domain.model.ChatMessageSearchQuery
 import com.cowork.desktop.client.domain.model.ThreadStatus
 import com.cowork.desktop.client.domain.model.WebhookAuthor
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Url
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -100,15 +101,19 @@ class ChatApiTest {
 
     @Test
     fun threadResponseCarriesStatusAndTimestamps() = runBlocking {
-        val engine = FakeHttpEngine {
+        val engine = FakeHttpEngine { request ->
+            val page = requireNotNull(Url(request.url).parameters["page"]).toInt()
+            require(page in 0..1)
             FakeResponse(
                 HttpStatusCode.OK,
-                """{"status":"OK","code":200,"message":"OK","data":{"content":[{"id":7,"channelId":10,"name":"논의","parentMessageId":"m1","isArchived":false,
+                """{"status":"OK","code":200,"message":"OK","data":{"content":[{"id":${7 + page},"channelId":10,"name":"논의","parentMessageId":"m1","isArchived":false,
                 "status":"PENDING","createdBy":2,"createdAt":"2026-01-01T00:00:00","updatedAt":"2026-01-01T00:00:01"}],
-                "totalPages":1}}""",
+                "totalPages":2}}""",
             )
         }
-        val thread = ThreadApi(createHttpClient(engine), "https://gw.test/api/channel").getThreads("token", 10).single()
+        val threads = ThreadApi(createHttpClient(engine), "https://gw.test/api/channel").getThreads("token", 10)
+        assertEquals(listOf(7L, 8L), threads.map { it.id })
+        val thread = threads.first()
         assertEquals(ThreadStatus.PENDING, thread.status)
         assertEquals("2026-01-01T00:00:00", thread.createdAt)
         assertEquals("2026-01-01T00:00:01", thread.updatedAt)

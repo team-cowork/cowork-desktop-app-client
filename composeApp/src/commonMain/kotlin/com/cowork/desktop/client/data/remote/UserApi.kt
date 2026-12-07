@@ -4,7 +4,6 @@ import com.cowork.desktop.client.domain.model.UserProfileUpdate
 import com.cowork.desktop.client.domain.model.UserSearchCriteria
 import com.cowork.desktop.client.domain.model.UserStatusUpdate
 import io.ktor.client.HttpClient
-import io.ktor.client.call.body
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
@@ -13,20 +12,16 @@ import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
-import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.contentType
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
 
 class UserApi(
     private val client: HttpClient,
@@ -35,7 +30,7 @@ class UserApi(
     suspend fun getMyProfile(accessToken: String): MyProfileResponse =
         client.get("$baseUrl/users/me") {
             bearerAuth(accessToken)
-        }.bodyPayload()
+        }.bodyDataOrSelf()
 
     suspend fun updateMyProfile(
         accessToken: String,
@@ -45,7 +40,7 @@ class UserApi(
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
             setBody(update.toRequestBody())
-        }.bodyPayload()
+        }.bodyDataOrSelf()
 
     suspend fun updateMyStatus(
         accessToken: String,
@@ -55,7 +50,7 @@ class UserApi(
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
             setBody(update.toRequestBody())
-        }.bodyPayload()
+        }.bodyDataOrSelf()
 
     suspend fun deleteProfileImage(accessToken: String) {
         client.delete("$baseUrl/users/me/profile-image") {
@@ -68,7 +63,7 @@ class UserApi(
             bearerAuth(accessToken)
             contentType(ContentType.Application.Json)
             setBody(PresignedUrlRequest(contentType = contentType))
-        }.bodyPayload()
+        }.bodyDataOrSelf()
 
     suspend fun confirmUpload(accessToken: String, objectKey: String) {
         client.post("$baseUrl/users/me/profile-image/confirm") {
@@ -81,7 +76,7 @@ class UserApi(
     suspend fun getUserProfile(accessToken: String, userId: Long): MyProfileResponse =
         client.get("$baseUrl/users/$userId") {
             bearerAuth(accessToken)
-        }.bodyPayload()
+        }.bodyDataOrSelf()
 
     suspend fun searchUsers(
         accessToken: String,
@@ -102,7 +97,7 @@ class UserApi(
             parameter("page_size", criteria.pageSize)
             parameter("sort_by", criteria.sortBy)
             parameter("sort_order", criteria.sortOrder.apiValue)
-        }.bodyPayload()
+        }.bodyDataOrSelf()
     }
 
     suspend fun putBytesToS3(uploadUrl: String, bytes: ByteArray, contentType: String) {
@@ -159,15 +154,6 @@ class UserApi(
         @SerialName("object_key") val objectKey: String,
     )
 
-    private suspend inline fun <reified T> HttpResponse.bodyPayload(): T {
-        val response = body<JsonElement>()
-        val payload = (response as? JsonObject)
-            ?.get("data")
-            ?.takeUnless { it is JsonNull }
-            ?: response
-        return responseJson.decodeFromJsonElement(payload)
-    }
-
     private fun UserProfileUpdate.toRequestBody(): JsonObject = buildJsonObject {
         name?.let { put("name", JsonPrimitive(it)) }
         description?.let { put("description", JsonPrimitive(it)) }
@@ -183,13 +169,6 @@ class UserApi(
         when {
             expiresAt != null -> put("expiresAt", JsonPrimitive(expiresAt))
             clearExpiresAt -> put("expiresAt", JsonNull)
-        }
-    }
-
-    private companion object {
-        val responseJson = Json {
-            ignoreUnknownKeys = true
-            isLenient = true
         }
     }
 }

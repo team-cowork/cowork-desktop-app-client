@@ -160,18 +160,6 @@ class ProjectApi(
         const val PAGE_SIZE = 50
     }
 
-    private suspend fun <T> fetchAllPages(fetch: suspend (page: Int) -> PageResponse<T>?): List<T> {
-        val result = mutableListOf<T>()
-        var page = 0
-        while (true) {
-            val pageData = fetch(page) ?: break
-            result.addAll(pageData.content)
-            if (page >= pageData.totalPages - 1) break
-            page++
-        }
-        return result
-    }
-
     @Serializable
     private data class CreateProjectRequest(val teamId: Long, val name: String, val description: String?)
 

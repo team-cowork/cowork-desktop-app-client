@@ -1,5 +1,6 @@
 package com.cowork.desktop.client.data.remote
 
+import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.WebhookAuthor
 import org.json.JSONObject
 import kotlin.test.AfterTest
@@ -23,12 +24,14 @@ class JvmChatSocketEventTest {
         val event = handle(
             "message",
             """{"_id":"m1","channelId":10,"authorId":null,"webhook":{"id":5,"name":"CI 봇","avatarUrl":"https://a.test/x.png"},
-            "content":"빌드 성공","type":"FILE","threadId":7,"parentMessageId":null,
+            "content":"빌드 성공","type":"file","threadId":7,"parentMessageId":null,
             "attachments":[{"name":"a.png","size":3,"mimeType":"image/png","spoiler":true}],
-            "mentionedMessage":{"_id":"m0","authorId":null,"content":"원본","type":"TEXT"}}""",
+            "mentionedMessage":{"_id":"m0","authorId":null,"content":"원본","type":"FUTURE_TYPE"}}""",
         )
 
         val message = assertIs<ChatSocketEvent.MessageReceived>(event).message
+        assertEquals(MessageType.File, message.type)
+        assertEquals(MessageType.Unknown, message.mentionedMessage?.type)
         assertNull(message.authorId)
         assertEquals(WebhookAuthor(5, "CI 봇", "https://a.test/x.png"), message.webhook)
         assertEquals(7L, message.threadId)
