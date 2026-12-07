@@ -105,20 +105,7 @@ internal fun TeamManagementDialog(
             val loadedTeam = teamRepository.getTeam(teamSummary.id)
             val loadedMembers = teamRepository.getMembers(teamSummary.id)
             val loadedProfiles = loadedMembers.associate { member ->
-                member.userId to (userRepository.getUserProfile(member.userId) ?: UserProfile(
-                    id = member.userId,
-                    name = "사용자 ${member.userId}",
-                    email = "",
-                    nickname = null,
-                    profileImageUrl = null,
-                    github = null,
-                    studentRole = null,
-                    studentNumber = null,
-                    major = null,
-                    specialty = null,
-                    description = null,
-                    roles = emptyList(),
-                ))
+                member.userId to (userRepository.getUserProfile(member.userId) ?: fallbackProfile(member.userId))
             }
             team = loadedTeam
             members = loadedMembers
@@ -912,7 +899,7 @@ private fun parseRoleColor(value: String): Color = runCatching {
     Color(0xFF000000L or normalized.toLong(16))
 }.getOrDefault(Color(0xFF5865F2))
 
-private fun fallbackProfile(userId: Long) = UserProfile(
+internal fun fallbackProfile(userId: Long) = UserProfile(
     id = userId,
     name = "사용자 $userId",
     email = "",
