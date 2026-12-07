@@ -104,7 +104,7 @@ internal fun ColumnScope.ProjectWorkspaceContent(
                 ?.let { runCatching { teamRepository.getMemberRoles(project.teamId, it) }.getOrNull() }
                 .orEmpty()
             profiles = members.associate { member ->
-                member.userId to (userRepository.getUserProfile(member.userId) ?: projectFallbackProfile(member.userId))
+                member.userId to (userRepository.getUserProfile(member.userId) ?: fallbackProfile(member.userId))
             }
             reposError = null
             repos = runCatching { projectRepository.getGithubRepos(project.id) }
@@ -490,18 +490,3 @@ private fun ProjectStatusBadge(status: ProjectStatus) {
         )
     }
 }
-
-private fun projectFallbackProfile(userId: Long) = UserProfile(
-    id = userId,
-    name = "사용자 $userId",
-    email = "",
-    nickname = null,
-    profileImageUrl = null,
-    github = null,
-    studentRole = null,
-    studentNumber = null,
-    major = null,
-    specialty = null,
-    description = null,
-    roles = emptyList(),
-)
