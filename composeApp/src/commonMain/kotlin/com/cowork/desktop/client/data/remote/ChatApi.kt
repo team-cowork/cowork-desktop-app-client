@@ -592,7 +592,7 @@ class ChatApi(
     }
 }
 
-private fun String.toMessageType(): MessageType = when (uppercase()) {
+internal fun String.toMessageType(): MessageType = when (uppercase()) {
     "TEXT" -> MessageType.Text
     "FILE" -> MessageType.File
     "SYSTEM" -> MessageType.System
