@@ -20,6 +20,7 @@ class MainStoreReducerLogicTest {
 
         assertTrue(state.canManageChannel(createdBy = 10L))
         assertFalse(state.canManageChannel(createdBy = 20L))
+        assertFalse(state.copy(accountId = null).canManageChannel(createdBy = null))
         for (role in listOf(TeamRole.Admin, TeamRole.Owner)) {
             assertTrue(state.copy(teams = listOf(team.copy(myRole = role))).canManageChannel(createdBy = 20L))
         }
