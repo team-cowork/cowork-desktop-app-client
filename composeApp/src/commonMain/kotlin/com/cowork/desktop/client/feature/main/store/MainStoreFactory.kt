@@ -41,7 +41,6 @@ import com.cowork.desktop.client.feature.main.store.MainStore.Label
 import com.cowork.desktop.client.feature.main.store.MainStore.State
 import com.cowork.desktop.client.util.parseJwtClaims
 import kotlinx.coroutines.async
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -355,17 +354,11 @@ class MainStoreFactory(
             val updates = mutableMapOf<Long, Int>()
             unreadUpdatesDuringLoad = updates
             unreadLoad = scope.launch {
-                val snapshots = sources.associateWith { teamId ->
-                    try {
-                        if (teamId == null) {
-                            chatRepository.getDms().associate { it.channelId to it.unreadCount }
-                        } else {
-                            chatRepository.getTeamUnread(teamId).associate { it.channelId to it.unreadCount }
-                        }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
+                val snapshots = accountUnreadCounts.loadSnapshots(sources) { teamId ->
+                    if (teamId == null) {
+                        chatRepository.getDms().associate { it.channelId to it.unreadCount }
+                    } else {
+                        chatRepository.getTeamUnread(teamId).associate { it.channelId to it.unreadCount }
                     }
                 }
                 if (unreadUpdatesDuringLoad !== updates) return@launch
