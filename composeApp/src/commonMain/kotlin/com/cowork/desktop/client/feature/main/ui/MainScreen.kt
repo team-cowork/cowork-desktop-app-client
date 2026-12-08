@@ -133,6 +133,7 @@ import com.cowork.desktop.client.domain.model.AppLanguage
 import com.cowork.desktop.client.domain.model.AppTheme
 import com.cowork.desktop.client.domain.model.Channel
 import com.cowork.desktop.client.domain.model.ChannelType
+import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.DateFormat
 import com.cowork.desktop.client.domain.model.Project
 import com.cowork.desktop.client.domain.model.ProjectStatus
@@ -2980,7 +2981,7 @@ private fun MessageRow(
                     }
                     Spacer(Modifier.height(4.dp))
                 }
-                MessageContent(message.content)
+                MessageContent(message)
                 val attachments = message.attachments
                 if (attachments.isNotEmpty()) {
                     val uriHandler = LocalUriHandler.current
@@ -3183,7 +3184,8 @@ internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.n
 
 /** 메시지 본문의 마크다운을 그린다. 채팅처럼 줄바꿈은 그대로 두고 제목은 본문에 맞게 줄인다. */
 @Composable
-internal fun MessageContent(content: String) {
+internal fun MessageContent(message: ChatMessage) {
+    val content = message.content
     val body = MaterialTheme.typography.bodyMedium
     val githubLinks = remember(content) { githubCodeLinks(content) }
     SelectionContainer {
@@ -3219,6 +3221,7 @@ internal fun MessageContent(content: String) {
             githubLinks.forEach { GithubCodeEmbed(it) }
         }
     }
+    message.embeds.forEach { MessageEmbedCard(it) }
 }
 
 /** 메시지 묶음의 첫 줄에만 아바타, 이름, 보낸 시각을 보여 준다. */
