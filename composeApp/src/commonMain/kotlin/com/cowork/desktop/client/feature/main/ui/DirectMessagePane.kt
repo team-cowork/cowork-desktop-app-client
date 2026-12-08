@@ -3,15 +3,17 @@ package com.cowork.desktop.client.feature.main.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -23,10 +25,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.remote.ChatApi
 import com.cowork.desktop.client.data.repository.ChannelRepository
@@ -156,82 +158,87 @@ internal fun DirectMessagePane(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = otherUser?.let { it.nickname ?: it.name } ?: "다이렉트 메시지",
-                modifier = Modifier.weight(1f),
-                fontWeight = FontWeight.Bold,
-            )
-            OutlinedButton(onClick = {
-                scope.launch {
-                    runCatching { chatRepository.hideDm(channelId) }
-                        .onSuccess { onDismiss() }
-                        .onFailure { error = it.userMessage() }
-                }
-            }) { Text("목록에서 숨기기") }
-        }
-        error?.let { ManagementError(it) }
-        Column(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                isLoading -> CircularProgressIndicator()
-                messages.isEmpty() -> Text("첫 메시지를 보내 대화를 시작하세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = true) {
-                    itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
-                        val author = if (message.authorId == currentUser?.id) currentUser else otherUser?.takeIf { it.id == message.authorId }
-                        MessageLayout(
-                            showHeader = message.startsGroupAfter(messages.getOrNull(index + 1)),
-                            displayName = author?.let { it.nickname ?: it.name } ?: authorLabel(message.authorId, message.webhook),
-                            avatarUrl = message.webhook?.avatarUrl ?: author?.profileImageUrl,
-                            createdAt = message.createdAt,
-                            modifier = Modifier.alpha(if (message.id.startsWith("optimistic-")) 0.55f else 1f),
-                        ) {
-                            SelectionContainer {
-                                Text(
-                                    text = message.content,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
+    val peerName = otherUser?.directoryName()
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            text = peerName ?: "다이렉트 메시지",
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(16.dp)) {
+                error?.let { ManagementError(it) }
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        isLoading -> CircularProgressIndicator()
+                        messages.isEmpty() -> Text("첫 메시지를 보내 대화를 시작하세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = true) {
+                            itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
+                                val author = if (message.authorId == currentUser?.id) currentUser else otherUser?.takeIf { it.id == message.authorId }
+                                MessageLayout(
+                                    showHeader = message.startsGroupAfter(messages.getOrNull(index + 1)),
+                                    displayName = author?.let { it.nickname ?: it.name } ?: authorLabel(message.authorId, message.webhook),
+                                    avatarUrl = message.webhook?.avatarUrl ?: author?.profileImageUrl,
+                                    createdAt = message.createdAt,
+                                    modifier = Modifier.alpha(if (message.id.startsWith("optimistic-")) 0.55f else 1f),
+                                ) {
+                                    SelectionContainer {
+                                        Text(
+                                            text = message.content,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                        )
+                                    }
+                                }
+                            }
+                            if (hasMore) {
+                                item(key = "load-older") {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val before = messages.lastOrNull()?.id ?: return@OutlinedButton
+                                            scope.launch {
+                                                isLoadingMore = true
+                                                runCatching { chatRepository.getMessages(channelId, before = before) }
+                                                    .onSuccess { older ->
+                                                        messages = (messages + older).distinctBy(ChatMessage::id)
+                                                        hasMore = older.size == ChatApi.MESSAGE_PAGE_SIZE
+                                                    }
+                                                    .onFailure { error = it.userMessage() }
+                                                isLoadingMore = false
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        enabled = !isLoadingMore,
+                                    ) { Text(if (isLoadingMore) "불러오는 중…" else "이전 메시지 더 보기") }
+                                }
                             }
                         }
                     }
-                    if (hasMore) {
-                        item(key = "load-older") {
-                            OutlinedButton(
-                                onClick = {
-                                    val before = messages.lastOrNull()?.id ?: return@OutlinedButton
-                                    scope.launch {
-                                        isLoadingMore = true
-                                        runCatching { chatRepository.getMessages(channelId, before = before) }
-                                            .onSuccess { older ->
-                                                messages = (messages + older).distinctBy(ChatMessage::id)
-                                                hasMore = older.size == ChatApi.MESSAGE_PAGE_SIZE
-                                            }
-                                            .onFailure { error = it.userMessage() }
-                                        isLoadingMore = false
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                enabled = !isLoadingMore,
-                            ) { Text(if (isLoadingMore) "불러오는 중…" else "이전 메시지 더 보기") }
-                        }
-                    }
                 }
+                Spacer(Modifier.height(12.dp))
+                ChatInput(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    onSend = ::sendMessage,
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = peerName?.let { "@${it}에게 메세지 보내기" } ?: "메세지 보내기",
+                    trailingIcon = {
+                        TextButton(
+                            onClick = ::sendMessage,
+                            enabled = draft.isNotBlank() && !isSending,
+                        ) { Text("전송") }
+                    },
+                )
+            }
+            otherUser?.let { peer ->
+                DirectMessageProfilePanel(
+                    peer,
+                    Modifier.width(252.dp).fillMaxHeight().padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
+                )
             }
         }
-        Spacer(Modifier.height(12.dp))
-        ChatInput(
-            value = draft,
-            onValueChange = { draft = it },
-            onSend = ::sendMessage,
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = "메시지 입력…",
-            trailingIcon = {
-                TextButton(
-                    onClick = ::sendMessage,
-                    enabled = draft.isNotBlank() && !isSending,
-                ) { Text("전송") }
-            },
-        )
     }
 }
