@@ -1,10 +1,13 @@
 package com.cowork.desktop.client.feature.main.store
 
+import com.cowork.desktop.client.data.remote.ChatSocketEvent.MessageEmbedsUpdated
+import com.cowork.desktop.client.domain.model.ChatEmbed
 import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.MeetingNoteTemplate
 import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.TeamRole
 import com.cowork.desktop.client.domain.model.TeamSummary
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -190,6 +193,36 @@ class MainStoreReducerLogicTest {
         val state = MainStore.State(selectedChannelId = 10)
 
         assertTrue(state.reduceReceivedMessage(message("m1", threadId = 7)).messages.isEmpty())
+    }
+
+    @Test
+    fun embedUpdateReplacesAndClearsOnlyTheMatchingRowInChannelsAndThreads() {
+        val old = listOf(ChatEmbed("https://old.test"), ChatEmbed("https://b.test"))
+        val updated = listOf(ChatEmbed("https://new.test"))
+        for (threadId in listOf(null, 7L)) {
+            val first = message("m1", threadId = threadId).copy(embeds = old, isPinned = true)
+            val second = message("m2", threadId = threadId).copy(embeds = old)
+            val rows = listOf(first, second)
+            val replaced = rows.withEmbedUpdate(MessageEmbedsUpdated("m1", updated))
+            assertEquals(listOf(first.copy(embeds = updated), second), replaced)
+            assertEquals(listOf(first.copy(embeds = emptyList()), second), replaced.withEmbedUpdate(MessageEmbedsUpdated("m1", emptyList())))
+            assertEquals(rows, rows.withEmbedUpdate(MessageEmbedsUpdated("other", updated)))
+        }
+    }
+
+    @Test
+    fun staleFetchUsesLatestSocketUpdateIncludingRemoval() = runBlocking {
+        val updates = MessageEmbedUpdates()
+        val stale = message("m1").copy(embeds = listOf(ChatEmbed("https://old.test")))
+        val fresh = message("m2").copy(embeds = listOf(ChatEmbed("https://new.test")))
+        val loaded = updates.load {
+            updates.record(MessageEmbedsUpdated("m1", fresh.embeds))
+            updates.record(MessageEmbedsUpdated("m1", emptyList()))
+            updates.record(MessageEmbedsUpdated("m2", fresh.embeds))
+            listOf(stale, message("m2"))
+        }
+        assertEquals(listOf(stale.copy(embeds = emptyList()), fresh), loaded)
+        assertEquals(listOf(stale), updates.load { listOf(stale) })
     }
 
     @Test

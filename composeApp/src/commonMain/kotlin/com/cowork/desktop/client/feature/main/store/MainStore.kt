@@ -1,6 +1,7 @@
 package com.cowork.desktop.client.feature.main.store
 
 import com.arkivanov.mvikotlin.core.store.Store
+import com.cowork.desktop.client.data.remote.ChatSocketEvent.MessageEmbedsUpdated
 import com.cowork.desktop.client.domain.model.AppLanguage
 import com.cowork.desktop.client.domain.model.AppTheme
 import com.cowork.desktop.client.domain.model.Channel
@@ -220,5 +221,6 @@ interface MainStore : Store<Intent, State, Label> {
 
     sealed interface Label {
         data object SignedOut : Label
+        data class EmbedsUpdated(val update: MessageEmbedsUpdated) : Label
     }
 }

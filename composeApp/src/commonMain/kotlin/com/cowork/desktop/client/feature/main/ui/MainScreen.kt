@@ -145,6 +145,8 @@ import com.cowork.desktop.client.domain.model.Webhook
 import com.cowork.desktop.client.domain.model.UserStatus
 import com.cowork.desktop.client.feature.main.component.MainComponent
 import com.cowork.desktop.client.feature.main.store.MainStore
+import com.cowork.desktop.client.feature.main.store.MessageEmbedUpdates
+import com.cowork.desktop.client.feature.main.store.withEmbedUpdate
 import com.cowork.desktop.client.data.remote.ChatApi
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.ThreadRepository
@@ -1892,15 +1894,25 @@ private fun ThreadDetailDialog(
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
     var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
     var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
+    val embedUpdates = remember(thread.id) { MessageEmbedUpdates() }
     val canReply = !thread.isArchived && thread.status == ThreadStatus.ACTIVE
     val canManageThread = thread.createdBy == state.accountId || state.canManageChannel(state.selectedChannel?.createdBy)
+
+    suspend fun loadReplies() = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
+
+    LaunchedEffect(thread.id, component) {
+        component.messageEmbedUpdates.collect { update ->
+            embedUpdates.record(update)
+            threadMessages = threadMessages.withEmbedUpdate(update)
+        }
+    }
 
     LaunchedEffect(thread.id) {
         isLoadingReplies = true
         actionError = null
         while (true) {
             runCatching {
-                loadThreadReplies(chatRepository, thread.channelId, thread.id)
+                loadReplies()
             }.onSuccess {
                 threadMessages = it
                 actionError = null
@@ -1952,7 +1964,7 @@ private fun ThreadDetailDialog(
             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                 delay(waitMillis)
                 val loaded = runCatching {
-                    loadThreadReplies(chatRepository, thread.channelId, thread.id)
+                    loadReplies()
                 }.getOrNull() ?: continue
                 val persisted = loaded.any { it.confirms(optimistic) }
                 threadMessages = if (persisted) loaded else {
