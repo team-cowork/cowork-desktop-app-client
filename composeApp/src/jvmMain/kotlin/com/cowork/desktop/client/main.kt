@@ -1,41 +1,16 @@
 package com.cowork.desktop.client
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.window.WindowDraggableArea
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowDecoration
-import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
-import com.cowork.desktop.client.Res
-import com.cowork.desktop.client.icon_macos
-import com.cowork.desktop.client.icon_windows
-import org.jetbrains.compose.resources.painterResource
 import com.arkivanov.decompose.DefaultComponentContext
 import com.arkivanov.decompose.extensions.compose.lifecycle.LifecycleController
+import com.arkivanov.decompose.extensions.compose.subscribeAsState
 import com.arkivanov.essenty.lifecycle.destroy
 import com.arkivanov.essenty.lifecycle.LifecycleRegistry
 import com.arkivanov.mvikotlin.main.store.DefaultStoreFactory
@@ -61,6 +36,7 @@ import com.cowork.desktop.client.feature.auth.OAuthLauncher
 import com.cowork.desktop.client.feature.auth.WindowsConsentMailbox
 import com.cowork.desktop.client.feature.auth.WindowsCoworkProtocol
 import com.cowork.desktop.client.navigation.DefaultRootComponent
+import com.cowork.desktop.client.navigation.RootComponent
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -70,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.painterResource
 import org.koin.core.context.startKoin
 import java.awt.Dimension
 import java.awt.Frame
@@ -182,132 +159,15 @@ private fun runDesktopApp(mailbox: WindowsConsentMailbox?) {
                 }
             }
 
-            AppWindowChrome(
-                isMacOs = isMacOs,
-                onClose = closeApp,
-            ) {
+            Column {
+                val child = root.childStack.subscribeAsState().value.active.instance
+                AppTitleBar((child as? RootComponent.Child.Main)?.component, windowState, isMacOs, closeApp)
                 App(root) {
                     OAuthConsentOverlay(root, koin.get<AuthRepository>(), consentApi, showConsentWindow)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun WindowScope.AppWindowChrome(
-    isMacOs: Boolean,
-    onClose: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF1E1F22)),
-    ) {
-        AppTitleBar(
-            isMacOs = isMacOs,
-            onClose = onClose,
-        )
-
-        Box(modifier = Modifier.weight(1f)) {
-            content()
-        }
-    }
-}
-
-@Composable
-private fun WindowScope.AppTitleBar(
-    isMacOs: Boolean,
-    onClose: () -> Unit,
-) {
-    val titleBarHeight = if (isMacOs) 26.dp else 32.dp
-
-    Column {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(titleBarHeight)
-                .background(Color(0xE61E1F22)),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = if (isMacOs) 84.dp else 0.dp),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // 버튼과 겹치지 않게 남은 영역만 드래그 대상으로 지정
-                WindowDraggableArea(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .pointerInput(isMacOs) {
-                            detectTapGestures(onDoubleTap = { if (!isMacOs) toggleMaximized() })
-                        },
-                ) {
-                    Box(Modifier.fillMaxSize())
-                }
-                if (!isMacOs) {
-                    WindowControlButton(
-                        label = "−",
-                        height = titleBarHeight,
-                    ) {
-                        (window as? Frame)?.extendedState = Frame.ICONIFIED
-                    }
-                    WindowControlButton(
-                        label = "□",
-                        height = titleBarHeight,
-                        onClick = { toggleMaximized() },
-                    )
-                    WindowControlButton(
-                        label = "×",
-                        height = titleBarHeight,
-                        background = Color(0xFFED4245),
-                        onClick = onClose,
-                    )
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(Color.White.copy(alpha = 0.08f)),
-        )
-    }
-}
-
-@Composable
-private fun WindowControlButton(
-    label: String,
-    height: androidx.compose.ui.unit.Dp,
-    background: Color = Color.Transparent,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier = Modifier
-            .size(width = 46.dp, height = height)
-            .background(background)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = Color(0xFFE3E5E8),
-        )
-    }
-}
-
-private fun WindowScope.toggleMaximized() {
-    val frame = window as? Frame ?: return
-    val isMaximized = frame.extendedState and Frame.MAXIMIZED_BOTH == Frame.MAXIMIZED_BOTH
-    frame.extendedState = if (isMaximized) Frame.NORMAL else Frame.MAXIMIZED_BOTH
 }
 
 private val ResizeBorder = 5.dp

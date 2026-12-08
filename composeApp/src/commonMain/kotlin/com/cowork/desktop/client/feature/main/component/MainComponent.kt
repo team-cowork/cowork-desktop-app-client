@@ -15,6 +15,8 @@ interface MainComponent {
     val layoutPreferenceStorage: LayoutPreferenceStorage
 
     fun onTeamClick(teamId: Long?)
+    fun onGoBack()
+    fun onGoForward()
     fun onChannelClick(channelId: Long)
     fun onCreateTeamClick()
     fun onCreateTeamDismiss()

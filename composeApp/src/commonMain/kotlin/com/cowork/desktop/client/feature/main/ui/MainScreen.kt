@@ -155,6 +155,7 @@ import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.ui.theme.CoworkTheme
 import com.cowork.desktop.client.Res
 import com.cowork.desktop.client.icon_windows
+import com.cowork.desktop.client.logo_cowork
 import com.cowork.desktop.client.util.AppRelease
 import com.cowork.desktop.client.util.RemoteImageCache
 import com.cowork.desktop.client.util.decodeImageBitmap
@@ -457,7 +458,14 @@ private fun TeamRail(
             shape = MaterialTheme.shapes.medium,
             color = if (state.selectedTeamId == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         ) {
-            Box(contentAlignment = Alignment.Center) { Text("co", fontWeight = FontWeight.Bold) }
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(Res.drawable.logo_cowork),
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = if (state.selectedTeamId == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         HorizontalDivider(modifier = Modifier.padding(horizontal = 10.dp))
@@ -1239,7 +1247,7 @@ private val remoteImageCache = RemoteImageCache<ImageBitmap>(
 )
 
 @Composable
-private fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
+internal fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
     val url = imageUrl?.takeIf { it.isNotBlank() }
     val imageState = produceState(initialValue = url?.let(remoteImageCache::peek), key1 = url) {
         value = url?.let(remoteImageCache::peek)

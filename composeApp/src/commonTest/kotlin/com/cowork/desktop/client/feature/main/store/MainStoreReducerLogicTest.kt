@@ -39,6 +39,33 @@ class MainStoreReducerLogicTest {
     }
 
     @Test
+    fun teamHistoryTraversesDmHomeAndDiscardsForwardVisitsWhenBranching() {
+        val home = MainStore.State()
+        assertFalse(home.canGoBack)
+        val team = home.navigateTeam(MainStore.Intent.SelectTeam(1))
+        val another = team.navigateTeam(MainStore.Intent.SelectTeam(2))
+        val back = another.navigateTeam(MainStore.Intent.GoBack)
+        assertEquals(1L, back.selectedTeamId)
+        assertNull(back.navigateTeam(MainStore.Intent.GoBack).selectedTeamId)
+        assertEquals(2L, back.navigateTeam(MainStore.Intent.GoForward).selectedTeamId)
+        assertEquals(back, back.navigateTeam(MainStore.Intent.SelectTeam(1)))
+        assertFalse(back.navigateTeam(MainStore.Intent.SelectTeam(3)).canGoForward)
+    }
+
+    @Test
+    fun teamHistorySkipsRevokedTeamsAndDuplicateStops() {
+        val state = MainStore.State()
+            .navigateTeam(MainStore.Intent.SelectTeam(1))
+            .navigateTeam(MainStore.Intent.SelectTeam(2))
+            .navigateTeam(MainStore.Intent.SelectTeam(1))
+        val available = listOf(TeamSummary(1L, "팀", null, TeamRole.Member))
+        val home = state.reduceTeamList(available).navigateTeam(MainStore.Intent.GoBack)
+        assertNull(home.selectedTeamId)
+        assertFalse(home.canGoBack)
+        assertFalse(home.reduceTeamList(emptyList()).canGoForward)
+    }
+
+    @Test
     fun selectingProjectClearsSelectedChannel() {
         val state = MainStore.State(
             selectedChannelId = 11,
