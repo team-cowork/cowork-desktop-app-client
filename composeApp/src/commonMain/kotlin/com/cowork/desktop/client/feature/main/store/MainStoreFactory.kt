@@ -64,7 +64,35 @@ internal fun State.reduceProjectSelection(projectId: Long): State = copy(
 internal fun State.reduceTeamList(available: List<TeamSummary>): State {
     val lostSelection = selectedTeamId != null && available.none { it.id == selectedTeamId }
     val current = if (lostSelection) clearTeamContent().copy(selectedTeamId = null) else this
-    return current.copy(teams = available, error = null)
+    val availableIds = available.mapTo(mutableSetOf()) { it.id }
+    fun List<Long?>.remainingTeams() = filter { it == null || it in availableIds }
+        .dropLastWhile { it == current.selectedTeamId }
+    return current.copy(
+        teams = available,
+        previousTeams = previousTeams.remainingTeams(),
+        nextTeams = nextTeams.remainingTeams(),
+        error = null,
+    )
+}
+
+private const val TeamHistoryLimit = 100
+
+internal fun State.navigateTeam(intent: Intent.TeamNavigation): State = when (intent) {
+    is Intent.SelectTeam -> if (intent.teamId == selectedTeamId) clearTeamContent() else clearTeamContent().copy(
+        selectedTeamId = intent.teamId,
+        previousTeams = (previousTeams + selectedTeamId).takeLast(TeamHistoryLimit),
+        nextTeams = emptyList(),
+    )
+    Intent.GoBack -> if (!canGoBack) this else clearTeamContent().copy(
+        selectedTeamId = previousTeams.last(),
+        previousTeams = previousTeams.dropLastWhile { it == previousTeams.last() },
+        nextTeams = nextTeams + selectedTeamId,
+    )
+    Intent.GoForward -> if (!canGoForward) this else clearTeamContent().copy(
+        selectedTeamId = nextTeams.last(),
+        previousTeams = previousTeams + selectedTeamId,
+        nextTeams = nextTeams.dropLastWhile { it == nextTeams.last() },
+    )
 }
 
 /** 팀이 바뀌거나 사라질 때 이전 팀의 채널·메시지·프로젝트 선택을 비운다. */
@@ -138,7 +166,7 @@ class MainStoreFactory(
         override fun executeIntent(intent: Intent) {
             when (intent) {
                 Intent.Reload -> reloadWorkspace()
-                is Intent.SelectTeam -> selectTeam(intent.teamId)
+                is Intent.TeamNavigation -> selectTeam(intent)
                 is Intent.SelectChannel -> selectChannel(intent.channelId)
                 Intent.OpenCreateTeam -> dispatch(Msg.SetCreateTeamOpen(true))
                 Intent.CloseCreateTeam -> dispatch(Msg.ResetCreateTeamForm)
@@ -300,11 +328,14 @@ class MainStoreFactory(
             }
         }
 
-        private fun selectTeam(teamId: Long?) {
-            val previousTeamId = state().selectedTeamId
-            state().selectedChannelId?.let(chatSocket::leaveChannel)
+        private fun selectTeam(intent: Intent.TeamNavigation) {
+            val previous = state()
+            dispatch(Msg.SelectTeam(intent))
+            val teamId = state().selectedTeamId
+            val previousTeamId = previous.selectedTeamId
+            if (intent !is Intent.SelectTeam && previousTeamId == teamId) return
+            previous.selectedChannelId?.let(chatSocket::leaveChannel)
             if (previousTeamId != null && previousTeamId != teamId) chatSocket.leaveTeam(previousTeamId)
-            dispatch(Msg.SelectTeam(teamId))
             if (teamId == null) return
             chatSocket.joinTeam(teamId)
             loadChannels(teamId)
@@ -886,7 +917,7 @@ class MainStoreFactory(
 
     private sealed interface Msg {
         data class SetTeams(val teams: List<TeamSummary>) : Msg
-        data class SelectTeam(val teamId: Long?) : Msg
+        data class SelectTeam(val intent: Intent.TeamNavigation) : Msg
         data class SetRevokedChannel(val channelId: Long) : Msg
         data class SelectChannel(val channelId: Long) : Msg
         data class SelectProject(val projectId: Long) : Msg
@@ -972,7 +1003,7 @@ class MainStoreFactory(
         override fun State.reduce(msg: Msg): State = when (msg) {
             is Msg.SetTeams -> reduceTeamList(msg.teams)
             is Msg.SetRevokedChannel -> copy(revokedChannelId = msg.channelId)
-            is Msg.SelectTeam -> clearTeamContent().copy(selectedTeamId = msg.teamId)
+            is Msg.SelectTeam -> navigateTeam(msg.intent)
             is Msg.SelectChannel -> copy(
                 selectedChannelId = msg.channelId,
                 selectedProjectId = null,

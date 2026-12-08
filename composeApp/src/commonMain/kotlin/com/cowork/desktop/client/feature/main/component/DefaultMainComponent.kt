@@ -89,6 +89,8 @@ class DefaultMainComponent(
     }
 
     override fun onTeamClick(teamId: Long?) = store.accept(MainStore.Intent.SelectTeam(teamId))
+    override fun onGoBack() = store.accept(MainStore.Intent.GoBack)
+    override fun onGoForward() = store.accept(MainStore.Intent.GoForward)
     override fun onChannelClick(channelId: Long) = store.accept(MainStore.Intent.SelectChannel(channelId))
     override fun onCreateTeamClick() = store.accept(MainStore.Intent.OpenCreateTeam)
     override fun onCreateTeamDismiss() = store.accept(MainStore.Intent.CloseCreateTeam)

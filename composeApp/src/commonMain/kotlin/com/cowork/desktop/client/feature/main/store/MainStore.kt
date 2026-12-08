@@ -24,7 +24,10 @@ interface MainStore : Store<Intent, State, Label> {
 
     sealed interface Intent {
         data object Reload : Intent
-        data class SelectTeam(val teamId: Long?) : Intent
+        sealed interface TeamNavigation : Intent
+        data class SelectTeam(val teamId: Long?) : TeamNavigation
+        data object GoBack : TeamNavigation
+        data object GoForward : TeamNavigation
         data class SelectChannel(val channelId: Long) : Intent
         data object OpenCreateTeam : Intent
         data object CloseCreateTeam : Intent
@@ -166,7 +169,12 @@ interface MainStore : Store<Intent, State, Label> {
         val isUpdatingSettings: Boolean = false,
         val typingUserIds: Set<Long> = emptySet(),
         val unreadCounts: Map<Long, Int> = emptyMap(),
+        val previousTeams: List<Long?> = emptyList(),
+        val nextTeams: List<Long?> = emptyList(),
     ) {
+        val canGoBack: Boolean get() = previousTeams.isNotEmpty()
+        val canGoForward: Boolean get() = nextTeams.isNotEmpty()
+
         val isSystemAdmin: Boolean
             get() = accountSystemRole == "ROLE_ADMIN"
 
