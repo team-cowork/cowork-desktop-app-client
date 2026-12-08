@@ -3,6 +3,7 @@ composeHotReload = "1.0.0"
 socketio-client = "2.1.0"
 composeMultiplatform = "1.10.3"
 decompose = "3.3.0"
+highlights = "1.1.0"
 jna = "5.19.1"
 junit = "4.13.2"
 koin = "4.1.0"
@@ -11,6 +12,7 @@ kotlinx-coroutines = "1.10.2"
 kotlinx-serialization = "1.8.1"
 ktor = "3.4.1"
 logback = "1.5.32"
+markdownRenderer = "0.40.0"
 material3 = "1.10.0-alpha05"
 mvikotlin = "4.2.0"
 androidx-lifecycle = "2.10.0"
@@ -34,6 +36,8 @@ ktor-clientLogging = { module = "io.ktor:ktor-client-logging", version.ref = "kt
 ktor-serializationJson = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 socketio-client = { module = "io.socket:socket.io-client", version.ref = "socketio-client" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+markdownRenderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
+highlights = { module = "dev.snipme:highlights", version.ref = "highlights" }
 decompose-core = { module = "com.arkivanov.decompose:decompose", version.ref = "decompose" }
 decompose-compose = { module = "com.arkivanov.decompose:extensions-compose", version.ref = "decompose" }
 mvikotlin-core = { module = "com.arkivanov.mvikotlin:mvikotlin", version.ref = "mvikotlin" }

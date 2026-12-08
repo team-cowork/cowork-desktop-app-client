@@ -116,6 +116,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -178,7 +180,16 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
+import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownAnnotator
+import com.mikepenz.markdown.model.markdownAnnotatorConfig
+import com.mikepenz.markdown.model.markdownPadding
+import com.mikepenz.markdown.model.rememberMarkdownState
 
 // status colors resolved at composition time via coworkExtendedColors
 
@@ -2957,13 +2968,7 @@ private fun MessageRow(
                     }
                     Spacer(Modifier.height(4.dp))
                 }
-                SelectionContainer {
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
+                MessageContent(message.content)
                 val attachments = message.attachments
                 if (attachments.isNotEmpty()) {
                     val uriHandler = LocalUriHandler.current
@@ -3155,11 +3160,52 @@ internal fun messageDateTime(createdAt: String?): LocalDateTime =
 
 internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.now()): String {
     val time = messageDateTime(createdAt)
-    val clock = time.format(DateTimeFormatter.ofPattern("a hh:mm", Locale.KOREAN))
+    // 설치본의 경량 런타임에는 한국어 로캘 데이터가 없어 a 패턴이 AM/PM으로 나오므로 직접 붙인다.
+    val clock = (if (time.hour < 12) "오전 " else "오후 ") + time.format(DateTimeFormatter.ofPattern("hh:mm"))
     return when (time.toLocalDate()) {
         today -> clock
         today.minusDays(1) -> "어제 $clock"
-        else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ", Locale.KOREAN)) + clock
+        else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ")) + clock
+    }
+}
+
+/** 메시지 본문의 마크다운을 그린다. 채팅처럼 줄바꿈은 그대로 두고 제목은 본문에 맞게 줄인다. */
+@Composable
+internal fun MessageContent(content: String) {
+    val body = MaterialTheme.typography.bodyMedium
+    val githubLinks = remember(content) { githubCodeLinks(content) }
+    SelectionContainer {
+        Column {
+            Markdown(
+                // 짧은 메시지라 바로 파싱해 목록 높이가 나중에 바뀌지 않게 한다.
+                markdownState = rememberMarkdownState(content, immediate = true),
+                colors = markdownColor(text = MaterialTheme.colorScheme.onBackground),
+                typography = markdownTypography(
+                    h1 = MaterialTheme.typography.titleLarge,
+                    h2 = MaterialTheme.typography.titleMedium,
+                    h3 = MaterialTheme.typography.titleSmall,
+                    h4 = MaterialTheme.typography.titleSmall,
+                    h5 = MaterialTheme.typography.titleSmall,
+                    h6 = MaterialTheme.typography.titleSmall,
+                    text = body,
+                    paragraph = body,
+                    ordered = body,
+                    bullet = body,
+                    list = body,
+                    quote = body,
+                    textLink = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                // 채팅 메시지라 목록 항목 사이를 본문 줄 간격만큼만 둔다.
+                padding = markdownPadding(list = 0.dp, listItemTop = 0.dp, listItemBottom = 0.dp),
+                annotator = markdownAnnotator(markdownAnnotatorConfig(eolAsNewLine = true)),
+                components = markdownComponents(
+                    codeFence = { MarkdownCodeFence(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+                    codeBlock = { MarkdownCodeBlock(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+                ),
+            )
+            githubLinks.forEach { GithubCodeEmbed(it) }
+        }
     }
 }
 
