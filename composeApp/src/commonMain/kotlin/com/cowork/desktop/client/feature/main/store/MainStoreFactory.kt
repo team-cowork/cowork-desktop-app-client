@@ -64,7 +64,35 @@ internal fun State.reduceProjectSelection(projectId: Long): State = copy(
 internal fun State.reduceTeamList(available: List<TeamSummary>): State {
     val lostSelection = selectedTeamId != null && available.none { it.id == selectedTeamId }
     val current = if (lostSelection) clearTeamContent().copy(selectedTeamId = null) else this
-    return current.copy(teams = available, error = null)
+    val availableIds = available.mapTo(mutableSetOf()) { it.id }
+    fun List<Long?>.remainingTeams() = filter { it == null || it in availableIds }
+        .dropLastWhile { it == current.selectedTeamId }
+    return current.copy(
+        teams = available,
+        previousTeams = previousTeams.remainingTeams(),
+        nextTeams = nextTeams.remainingTeams(),
+        error = null,
+    )
+}
+
+private const val TeamHistoryLimit = 100
+
+internal fun State.navigateTeam(intent: Intent.TeamNavigation): State = when (intent) {
+    is Intent.SelectTeam -> if (intent.teamId == selectedTeamId) clearTeamContent() else clearTeamContent().copy(
+        selectedTeamId = intent.teamId,
+        previousTeams = (previousTeams + selectedTeamId).takeLast(TeamHistoryLimit),
+        nextTeams = emptyList(),
+    )
+    Intent.GoBack -> if (!canGoBack) this else clearTeamContent().copy(
+        selectedTeamId = previousTeams.last(),
+        previousTeams = previousTeams.dropLastWhile { it == previousTeams.last() },
+        nextTeams = nextTeams + selectedTeamId,
+    )
+    Intent.GoForward -> if (!canGoForward) this else clearTeamContent().copy(
+        selectedTeamId = nextTeams.last(),
+        previousTeams = previousTeams + selectedTeamId,
+        nextTeams = nextTeams.dropLastWhile { it == nextTeams.last() },
+    )
 }
 
 /** 팀이 바뀌거나 사라질 때 이전 팀의 채널·메시지·프로젝트 선택을 비운다. */
@@ -75,7 +103,6 @@ internal fun State.clearTeamContent(): State = copy(
     threads = emptyList(),
     projects = emptyList(),
     selectedProjectId = null,
-    unreadCounts = emptyMap(),
     typingUserIds = emptySet(),
     chatDraft = "",
     error = null,
@@ -125,9 +152,14 @@ class MainStoreFactory(
     }
 
     private inner class Executor : CoroutineExecutor<Intent, Action, State, Msg, Label>() {
+        private val accountUnreadCounts = AccountUnreadCounts()
+        private var unreadLoad: Job? = null
+        private var unreadSources = emptySet<Long?>()
+        private var unreadUpdatesDuringLoad: MutableMap<Long, Int>? = null
         private var typingStopJob: Job? = null
         private var socketToken: String? = null
         private var socketTokenRefreshTried = false
+        private val embedUpdates = MessageEmbedUpdates()
 
         override fun executeAction(action: Action) {
             when (action) {
@@ -138,7 +170,7 @@ class MainStoreFactory(
         override fun executeIntent(intent: Intent) {
             when (intent) {
                 Intent.Reload -> reloadWorkspace()
-                is Intent.SelectTeam -> selectTeam(intent.teamId)
+                is Intent.TeamNavigation -> selectTeam(intent)
                 is Intent.SelectChannel -> selectChannel(intent.channelId)
                 Intent.OpenCreateTeam -> dispatch(Msg.SetCreateTeamOpen(true))
                 Intent.CloseCreateTeam -> dispatch(Msg.ResetCreateTeamForm)
@@ -255,6 +287,7 @@ class MainStoreFactory(
                     .onSuccess { teams ->
                         val previous = state()
                         dispatch(Msg.SetTeams(teams))
+                        loadAccountUnreadCounts(teams)
                         if (previous.selectedTeamId != null && state().selectedTeamId == null) {
                             previous.selectedChannelId?.let(chatSocket::leaveChannel)
                             chatSocket.leaveTeam(previous.selectedTeamId)
@@ -275,7 +308,6 @@ class MainStoreFactory(
                 loadChannels(teamId, current.selectedChannelId)
                 loadProjects(teamId)
                 loadMemberProfiles(teamId)
-                loadUnreadCounts(teamId)
             }
         }
 
@@ -300,25 +332,46 @@ class MainStoreFactory(
             }
         }
 
-        private fun selectTeam(teamId: Long?) {
-            val previousTeamId = state().selectedTeamId
-            state().selectedChannelId?.let(chatSocket::leaveChannel)
+        private fun selectTeam(intent: Intent.TeamNavigation) {
+            val previous = state()
+            dispatch(Msg.SelectTeam(intent))
+            val teamId = state().selectedTeamId
+            val previousTeamId = previous.selectedTeamId
+            if (intent !is Intent.SelectTeam && previousTeamId == teamId) return
+            previous.selectedChannelId?.let(chatSocket::leaveChannel)
             if (previousTeamId != null && previousTeamId != teamId) chatSocket.leaveTeam(previousTeamId)
-            dispatch(Msg.SelectTeam(teamId))
             if (teamId == null) return
             chatSocket.joinTeam(teamId)
             loadChannels(teamId)
             loadProjects(teamId)
             loadMemberProfiles(teamId)
-            loadUnreadCounts(teamId)
         }
 
-        private fun loadUnreadCounts(teamId: Long) {
-            scope.launch {
-                val result = runCatching { chatRepository.getTeamUnread(teamId) }
-                if (state().selectedTeamId != teamId) return@launch
-                result.onSuccess { counts -> counts.forEach { dispatch(Msg.SetUnreadCount(it.channelId, it.unreadCount)) } }
+        private fun loadAccountUnreadCounts(teams: List<TeamSummary>) {
+            val sources = teams.mapTo(mutableSetOf<Long?>(null)) { it.id }
+            if (unreadLoad?.isActive == true && unreadSources == sources) return
+            unreadLoad?.cancel()
+            unreadSources = sources
+            val updates = mutableMapOf<Long, Int>()
+            unreadUpdatesDuringLoad = updates
+            unreadLoad = scope.launch {
+                val snapshots = accountUnreadCounts.loadSnapshots(sources) { teamId ->
+                    if (teamId == null) {
+                        chatRepository.getDms().associate { it.channelId to it.unreadCount }
+                    } else {
+                        chatRepository.getTeamUnread(teamId).associate { it.channelId to it.unreadCount }
+                    }
+                }
+                if (unreadUpdatesDuringLoad !== updates) return@launch
+                val counts = accountUnreadCounts.reconcile(state().unreadCounts, snapshots, updates)
+                dispatch(Msg.SetUnreadCounts(counts))
+                unreadUpdatesDuringLoad = null
             }
+        }
+
+        private fun updateUnreadCount(channelId: Long, count: Int) {
+            unreadUpdatesDuringLoad?.put(channelId, count)
+            dispatch(Msg.SetUnreadCounts(state().unreadCounts + (channelId to count)))
         }
 
         private fun connectChatSocket(token: String) {
@@ -362,6 +415,11 @@ class MainStoreFactory(
                         ?.let(chatSocket::joinChannel)
                 }
                 is ChatSocketEvent.MessageReceived -> dispatch(Msg.PrependMessage(event.message))
+                is ChatSocketEvent.MessageEmbedsUpdated -> {
+                    embedUpdates.record(event)
+                    dispatch(Msg.UpdateMessageEmbeds(event))
+                    publish(Label.EmbedsUpdated(event))
+                }
                 is ChatSocketEvent.MessageEdited -> dispatch(Msg.UpdateMessageContent(event.messageId, event.content))
                 is ChatSocketEvent.MessageDeleted -> dispatch(Msg.RemoveMessage(event.messageId))
                 is ChatSocketEvent.MessagePinned,
@@ -373,11 +431,15 @@ class MainStoreFactory(
                         dispatch(Msg.SetTyping(event.userId, event.isTyping))
                     }
                 }
-                is ChatSocketEvent.ChannelUnreadUpdated -> dispatch(Msg.SetUnreadCount(event.channelId, event.unreadCount))
+                is ChatSocketEvent.ChannelUnreadUpdated -> updateUnreadCount(event.channelId, event.unreadCount)
                 is ChatSocketEvent.ChannelCreated,
-                is ChatSocketEvent.ChannelUpdated,
-                is ChatSocketEvent.ChannelDeleted -> state().selectedTeamId?.let { loadChannels(it, state().selectedChannelId) }
+                is ChatSocketEvent.ChannelUpdated -> state().selectedTeamId?.let { loadChannels(it, state().selectedChannelId) }
+                is ChatSocketEvent.ChannelDeleted -> {
+                    updateUnreadCount(event.channelId, 0)
+                    state().selectedTeamId?.let { loadChannels(it, state().selectedChannelId) }
+                }
                 is ChatSocketEvent.ChannelAccessRevoked -> {
+                    updateUnreadCount(event.channelId, 0)
                     // DM 권한 회수도 같은 이벤트로 온다. 화면이 열린 DM 창을 닫을 수 있게 알린다.
                     dispatch(Msg.SetRevokedChannel(event.channelId))
                     state().selectedTeamId?.let { teamId ->
@@ -475,7 +537,7 @@ class MainStoreFactory(
             scope.launch {
                 dispatch(Msg.SetLoadingMessages(true))
                 // threadId 없이 조회하면 서버가 스레드 메시지를 빼고 준다. 인라인 답장(parentMessageId)은 채널 메시지다.
-                val result = runCatching { chatRepository.getMessages(channelId = channelId) }
+                val result = runCatching { embedUpdates.load { chatRepository.getMessages(channelId = channelId) } }
                 if (state().selectedChannelId != channelId) return@launch
                 result
                     .onSuccess { messages -> dispatch(Msg.SetMessages(messages)) }
@@ -886,7 +948,7 @@ class MainStoreFactory(
 
     private sealed interface Msg {
         data class SetTeams(val teams: List<TeamSummary>) : Msg
-        data class SelectTeam(val teamId: Long?) : Msg
+        data class SelectTeam(val intent: Intent.TeamNavigation) : Msg
         data class SetRevokedChannel(val channelId: Long) : Msg
         data class SelectChannel(val channelId: Long) : Msg
         data class SelectProject(val projectId: Long) : Msg
@@ -945,6 +1007,7 @@ class MainStoreFactory(
         data class ReorderChannels(val fromIndex: Int, val toIndex: Int) : Msg
         data class ReorderProjects(val fromIndex: Int, val toIndex: Int) : Msg
         data class PrependMessage(val message: ChatMessage) : Msg
+        data class UpdateMessageEmbeds(val update: ChatSocketEvent.MessageEmbedsUpdated) : Msg
         data class RemoveOptimisticMessage(val tempId: String) : Msg
         data class SetMemberProfiles(val profiles: Map<Long, com.cowork.desktop.client.domain.model.UserProfile>) : Msg
         data class SetChatDraft(val draft: String) : Msg
@@ -965,18 +1028,17 @@ class MainStoreFactory(
         data class UpdateMessageContent(val messageId: String, val content: String) : Msg
         data class RemoveMessage(val messageId: String) : Msg
         data class SetTyping(val userId: Long, val isTyping: Boolean) : Msg
-        data class SetUnreadCount(val channelId: Long, val count: Int) : Msg
+        data class SetUnreadCounts(val counts: Map<Long, Int>) : Msg
     }
 
     private object Reducer : com.arkivanov.mvikotlin.core.store.Reducer<State, Msg> {
         override fun State.reduce(msg: Msg): State = when (msg) {
             is Msg.SetTeams -> reduceTeamList(msg.teams)
             is Msg.SetRevokedChannel -> copy(revokedChannelId = msg.channelId)
-            is Msg.SelectTeam -> clearTeamContent().copy(selectedTeamId = msg.teamId)
+            is Msg.SelectTeam -> navigateTeam(msg.intent)
             is Msg.SelectChannel -> copy(
                 selectedChannelId = msg.channelId,
                 selectedProjectId = null,
-                unreadCounts = unreadCounts + (msg.channelId to 0),
                 typingUserIds = emptySet(),
                 messages = emptyList(),
                 threads = emptyList(),
@@ -1087,6 +1149,7 @@ class MainStoreFactory(
                 copy(projects = projects.moveItem(msg.fromIndex, msg.toIndex))
             }
             is Msg.PrependMessage -> reduceReceivedMessage(msg.message)
+            is Msg.UpdateMessageEmbeds -> copy(messages = messages.withEmbedUpdate(msg.update))
             is Msg.RemoveOptimisticMessage -> copy(messages = messages.filterNot { it.id == msg.tempId })
             is Msg.SetMemberProfiles -> copy(memberProfiles = memberProfiles + msg.profiles)
             is Msg.SetChatDraft -> copy(chatDraft = msg.draft)
@@ -1116,7 +1179,7 @@ class MainStoreFactory(
             is Msg.SetTyping -> copy(
                 typingUserIds = if (msg.isTyping) typingUserIds + msg.userId else typingUserIds - msg.userId,
             )
-            is Msg.SetUnreadCount -> copy(unreadCounts = unreadCounts + (msg.channelId to msg.count))
+            is Msg.SetUnreadCounts -> copy(unreadCounts = msg.counts)
         }
     }
 }

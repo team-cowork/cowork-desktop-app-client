@@ -116,6 +116,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,12 +127,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.Dialog
 import com.cowork.desktop.client.domain.model.AppLanguage
 import com.cowork.desktop.client.domain.model.AppTheme
 import com.cowork.desktop.client.domain.model.Channel
 import com.cowork.desktop.client.domain.model.ChannelType
+import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.DateFormat
 import com.cowork.desktop.client.domain.model.Project
 import com.cowork.desktop.client.domain.model.ProjectStatus
@@ -143,6 +147,8 @@ import com.cowork.desktop.client.domain.model.Webhook
 import com.cowork.desktop.client.domain.model.UserStatus
 import com.cowork.desktop.client.feature.main.component.MainComponent
 import com.cowork.desktop.client.feature.main.store.MainStore
+import com.cowork.desktop.client.feature.main.store.MessageEmbedUpdates
+import com.cowork.desktop.client.feature.main.store.withEmbedUpdate
 import com.cowork.desktop.client.data.remote.ChatApi
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.ThreadRepository
@@ -155,6 +161,7 @@ import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.ui.theme.CoworkTheme
 import com.cowork.desktop.client.Res
 import com.cowork.desktop.client.icon_windows
+import com.cowork.desktop.client.logo_cowork
 import com.cowork.desktop.client.util.AppRelease
 import com.cowork.desktop.client.util.RemoteImageCache
 import com.cowork.desktop.client.util.decodeImageBitmap
@@ -177,7 +184,16 @@ import java.time.LocalDateTime
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
+import com.mikepenz.markdown.compose.elements.MarkdownCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownAnnotator
+import com.mikepenz.markdown.model.markdownAnnotatorConfig
+import com.mikepenz.markdown.model.markdownPadding
+import com.mikepenz.markdown.model.rememberMarkdownState
 
 // status colors resolved at composition time via coworkExtendedColors
 
@@ -457,7 +473,14 @@ private fun TeamRail(
             shape = MaterialTheme.shapes.medium,
             color = if (state.selectedTeamId == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         ) {
-            Box(contentAlignment = Alignment.Center) { Text("co", fontWeight = FontWeight.Bold) }
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(Res.drawable.logo_cowork),
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp),
+                    tint = if (state.selectedTeamId == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         HorizontalDivider(modifier = Modifier.padding(horizontal = 10.dp))
@@ -1239,14 +1262,16 @@ private val remoteImageCache = RemoteImageCache<ImageBitmap>(
 )
 
 @Composable
-private fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
-    val url = imageUrl?.takeIf { it.isNotBlank() }
-    val imageState = produceState(initialValue = url?.let(remoteImageCache::peek), key1 = url) {
-        value = url?.let(remoteImageCache::peek)
-        if (url == null || value != null) return@produceState
-        value = remoteImageCache.get(url) { decodeImageBitmap(httpClient.get(it).readRawBytes()) }
-    }
-    return imageState.value
+internal fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
+    val url = imageUrl?.takeIf { it.isNotBlank() } ?: return null
+    return rememberCachedImageBitmap("image:$url") { decodeImageBitmap(httpClient.get(url).readRawBytes()) }
+}
+
+@Composable
+internal fun rememberCachedImageBitmap(cacheKey: String, load: suspend () -> ImageBitmap?): ImageBitmap? = key(cacheKey) {
+    produceState(initialValue = remoteImageCache.peek(cacheKey)) {
+        value = remoteImageCache.get(cacheKey) { load() }
+    }.value
 }
 
 @Composable
@@ -1869,23 +1894,88 @@ private fun ThreadDetailDialog(
     val threadRepository = koinInject<ThreadRepository>()
     val scope = rememberCoroutineScope()
     var replyDraft by remember(thread.id) { mutableStateOf("") }
+    var isSending by remember(thread.id) { mutableStateOf(false) }
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
     var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
     var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
+    val embedUpdates = remember(thread.id) { MessageEmbedUpdates() }
+    val canReply = !thread.isArchived && thread.status == ThreadStatus.ACTIVE
     val canManageThread = thread.createdBy == state.accountId || state.canManageChannel(state.selectedChannel?.createdBy)
+
+    suspend fun loadReplies() = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
+
+    LaunchedEffect(thread.id, component) {
+        component.messageEmbedUpdates.collect { update ->
+            embedUpdates.record(update)
+            threadMessages = threadMessages.withEmbedUpdate(update)
+        }
+    }
 
     LaunchedEffect(thread.id) {
         isLoadingReplies = true
         actionError = null
         while (true) {
             runCatching {
-                loadThreadReplies(chatRepository, thread.channelId, thread.id)
+                loadReplies()
             }.onSuccess {
                 threadMessages = it
                 actionError = null
             }.onFailure { actionError = it.userMessage() }
             isLoadingReplies = false
             delay(5_000)
+        }
+    }
+
+    fun sendReply() {
+        val content = replyDraft.trim()
+        if (content.isEmpty() || isSending || !canReply) return
+        isSending = true
+        scope.launch {
+            val optimisticId = "optimistic-thread-${System.currentTimeMillis()}"
+            val optimistic = com.cowork.desktop.client.domain.model.ChatMessage(
+                id = optimisticId,
+                teamId = state.selectedTeamId,
+                projectId = state.selectedProjectId,
+                channelId = thread.channelId,
+                authorId = state.accountId ?: -1,
+                content = content,
+                parentMessageId = null,
+                threadId = thread.id,
+                type = com.cowork.desktop.client.domain.model.MessageType.Text,
+                fileUrl = null,
+                fileName = null,
+                fileSize = null,
+                createdAt = null,
+                clientMessageId = optimisticId,
+            )
+            val result = runCatching {
+                chatRepository.sendMessage(
+                    channelId = thread.channelId,
+                    teamId = state.selectedTeamId,
+                    projectId = state.selectedProjectId,
+                    content = content,
+                    clientMessageId = optimisticId,
+                    threadId = thread.id,
+                )
+            }
+            isSending = false
+            if (result.isFailure) {
+                actionError = result.exceptionOrNull()?.userMessage()
+                return@launch
+            }
+            replyDraft = ""
+            threadMessages = listOf(optimistic) + threadMessages
+            for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
+                delay(waitMillis)
+                val loaded = runCatching {
+                    loadReplies()
+                }.getOrNull() ?: continue
+                val persisted = loaded.any { it.confirms(optimistic) }
+                threadMessages = if (persisted) loaded else {
+                    (listOf(optimistic) + loaded).distinctBy { it.id }
+                }
+                if (persisted) break
+            }
         }
     }
 
@@ -1978,65 +2068,17 @@ private fun ThreadDetailDialog(
                     }
                 }
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
-                OutlinedTextField(
+                ChatInput(
                     value = replyDraft,
                     onValueChange = { replyDraft = it },
+                    onSend = ::sendReply,
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    placeholder = { Text(if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…") },
-                    enabled = !thread.isArchived && thread.status == ThreadStatus.ACTIVE,
+                    placeholder = if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…",
+                    enabled = canReply,
                     trailingIcon = {
                         TextButton(
-                            onClick = {
-                                val content = replyDraft.trim()
-                                if (content.isEmpty()) return@TextButton
-                                scope.launch {
-                                    val optimisticId = "optimistic-thread-${System.currentTimeMillis()}"
-                                    val optimistic = com.cowork.desktop.client.domain.model.ChatMessage(
-                                        id = optimisticId,
-                                        teamId = state.selectedTeamId,
-                                        projectId = state.selectedProjectId,
-                                        channelId = thread.channelId,
-                                        authorId = state.accountId ?: -1,
-                                        content = content,
-                                        parentMessageId = null,
-                                        threadId = thread.id,
-                                        type = com.cowork.desktop.client.domain.model.MessageType.Text,
-                                        fileUrl = null,
-                                        fileName = null,
-                                        fileSize = null,
-                                        createdAt = null,
-                                        clientMessageId = optimisticId,
-                                    )
-                                    val result = runCatching {
-                                        chatRepository.sendMessage(
-                                            channelId = thread.channelId,
-                                            teamId = state.selectedTeamId,
-                                            projectId = state.selectedProjectId,
-                                            content = content,
-                                            clientMessageId = optimisticId,
-                                            threadId = thread.id,
-                                        )
-                                    }
-                                    if (result.isFailure) {
-                                        actionError = result.exceptionOrNull()?.userMessage()
-                                        return@launch
-                                    }
-                                    replyDraft = ""
-                                    threadMessages = listOf(optimistic) + threadMessages
-                                    for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
-                                        delay(waitMillis)
-                                        val loaded = runCatching {
-                                            loadThreadReplies(chatRepository, thread.channelId, thread.id)
-                                        }.getOrNull() ?: continue
-                                        val persisted = loaded.any { it.confirms(optimistic) }
-                                        threadMessages = if (persisted) loaded else {
-                                            (listOf(optimistic) + loaded).distinctBy { it.id }
-                                        }
-                                        if (persisted) break
-                                    }
-                                }
-                            },
-                            enabled = replyDraft.isNotBlank(),
+                            onClick = ::sendReply,
+                            enabled = canReply && replyDraft.isNotBlank() && !isSending,
                         ) { Text("전송") }
                     },
                 )
@@ -2372,9 +2414,11 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
     var pinnedMessages by remember(state.selectedChannelId) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
     var isPinnedDialogOpen by remember(state.selectedChannelId) { mutableStateOf(false) }
 
-    LaunchedEffect(state.selectedChannelId, state.messages.firstOrNull()?.id) {
+    val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+    val lastMessageId = state.messages.firstOrNull { !it.id.startsWith("optimistic-") }?.id
+    LaunchedEffect(state.selectedChannelId, lastMessageId, isWindowFocused) {
         val channelId = state.selectedChannelId ?: return@LaunchedEffect
-        val lastMessageId = state.messages.firstOrNull()?.id ?: return@LaunchedEffect
+        if (!isWindowFocused || lastMessageId == null) return@LaunchedEffect
         runCatching { chatRepository.markChannelRead(channelId, lastMessageId) }
     }
     Row(
@@ -2441,12 +2485,12 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
     }
 
     Spacer(modifier = Modifier.height(16.dp))
-    OutlinedTextField(
+    ChatInput(
         value = state.chatDraft,
         onValueChange = component::onChatDraftChange,
+        onSend = component::onSendChatMessage,
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("메시지 입력...") },
-        singleLine = true,
+        placeholder = "메시지 입력...",
         trailingIcon = {
             IconButton(
                 onClick = component::onSendChatMessage,
@@ -2455,12 +2499,6 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "전송")
             }
         },
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            imeAction = androidx.compose.ui.text.input.ImeAction.Send,
-        ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-            onSend = { component.onSendChatMessage() },
-        ),
     )
 
 
@@ -2948,13 +2986,7 @@ private fun MessageRow(
                     }
                     Spacer(Modifier.height(4.dp))
                 }
-                SelectionContainer {
-                    Text(
-                        text = message.content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                }
+                MessageContent(message)
                 val attachments = message.attachments
                 if (attachments.isNotEmpty()) {
                     val uriHandler = LocalUriHandler.current
@@ -3146,12 +3178,50 @@ internal fun messageDateTime(createdAt: String?): LocalDateTime =
 
 internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.now()): String {
     val time = messageDateTime(createdAt)
-    val clock = time.format(DateTimeFormatter.ofPattern("a hh:mm", Locale.KOREAN))
+    // 설치본의 경량 런타임에는 한국어 로캘 데이터가 없어 a 패턴이 AM/PM으로 나오므로 직접 붙인다.
+    val clock = (if (time.hour < 12) "오전 " else "오후 ") + time.format(DateTimeFormatter.ofPattern("hh:mm"))
     return when (time.toLocalDate()) {
         today -> clock
         today.minusDays(1) -> "어제 $clock"
-        else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ", Locale.KOREAN)) + clock
+        else -> time.format(DateTimeFormatter.ofPattern("yyyy. M. d. ")) + clock
     }
+}
+
+/** 메시지 본문의 마크다운을 그린다. 채팅처럼 줄바꿈은 그대로 두고 제목은 본문에 맞게 줄인다. */
+@Composable
+internal fun MessageContent(message: ChatMessage) {
+    val body = MaterialTheme.typography.bodyMedium
+    SelectionContainer {
+        Markdown(
+            // 짧은 메시지라 바로 파싱해 목록 높이가 나중에 바뀌지 않게 한다.
+            markdownState = rememberMarkdownState(message.content, immediate = true),
+            colors = markdownColor(text = MaterialTheme.colorScheme.onBackground),
+            typography = markdownTypography(
+                h1 = MaterialTheme.typography.titleLarge,
+                h2 = MaterialTheme.typography.titleMedium,
+                h3 = MaterialTheme.typography.titleSmall,
+                h4 = MaterialTheme.typography.titleSmall,
+                h5 = MaterialTheme.typography.titleSmall,
+                h6 = MaterialTheme.typography.titleSmall,
+                text = body,
+                paragraph = body,
+                ordered = body,
+                bullet = body,
+                list = body,
+                quote = body,
+                textLink = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            // 채팅 메시지라 목록 항목 사이를 본문 줄 간격만큼만 둔다.
+            padding = markdownPadding(list = 0.dp, listItemTop = 0.dp, listItemBottom = 0.dp),
+            annotator = markdownAnnotator(markdownAnnotatorConfig(eolAsNewLine = true)),
+            components = markdownComponents(
+                codeFence = { MarkdownCodeFence(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+                codeBlock = { MarkdownCodeBlock(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+            ),
+        )
+    }
+    message.embeds.forEach { MessageEmbedCard(it) }
 }
 
 /** 메시지 묶음의 첫 줄에만 아바타, 이름, 보낸 시각을 보여 준다. */

@@ -2,6 +2,7 @@ package com.cowork.desktop.client.data.remote
 
 import com.cowork.desktop.client.domain.model.ChannelUnreadCount
 import com.cowork.desktop.client.domain.model.ChatAttachment
+import com.cowork.desktop.client.domain.model.ChatEmbed
 import com.cowork.desktop.client.domain.model.ChatFileItem
 import com.cowork.desktop.client.domain.model.ChatFilePage
 import com.cowork.desktop.client.domain.model.ChatFileUpload
@@ -491,6 +492,7 @@ class ChatApi(
         val type: String = "TEXT",
         val attachments: List<AttachmentResponse> = emptyList(),
         val reactions: List<ReactionResponse> = emptyList(),
+        val embeds: List<ChatEmbed> = emptyList(),
         val isEdited: Boolean = false,
         val isPinned: Boolean = false,
         val clientMessageId: String? = null,
@@ -521,6 +523,7 @@ class ChatApi(
                 createdAt = createdAt,
                 attachments = domainAttachments,
                 reactions = reactions.map(ReactionResponse::toDomain),
+                embeds = embeds,
                 isEdited = isEdited,
                 isPinned = isPinned,
                 clientMessageId = clientMessageId,

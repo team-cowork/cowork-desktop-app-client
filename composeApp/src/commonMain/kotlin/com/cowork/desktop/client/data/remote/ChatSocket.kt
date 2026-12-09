@@ -1,5 +1,6 @@
 package com.cowork.desktop.client.data.remote
 
+import com.cowork.desktop.client.domain.model.ChatEmbed
 import com.cowork.desktop.client.domain.model.ChatMessage
 
 interface ChatSocket {
@@ -34,6 +35,7 @@ sealed interface ChatSocketEvent {
     data class ServerError(val message: String) : ChatSocketEvent
 
     data class MessageReceived(val message: ChatMessage) : ChatSocketEvent
+    data class MessageEmbedsUpdated(val messageId: String, val embeds: List<ChatEmbed>) : ChatSocketEvent
     data class MessageEdited(
         val messageId: String,
         val content: String,

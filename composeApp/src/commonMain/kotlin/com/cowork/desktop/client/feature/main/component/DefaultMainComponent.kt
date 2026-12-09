@@ -32,6 +32,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class DefaultMainComponent(
@@ -73,6 +75,7 @@ class DefaultMainComponent(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override val state: StateFlow<MainStore.State> = store.stateFlow(scope)
+    override val messageEmbedUpdates = store.labels.filterIsInstance<MainStore.Label.EmbedsUpdated>().map { it.update }
 
     init {
         lifecycle.doOnDestroy {
@@ -80,15 +83,13 @@ class DefaultMainComponent(
             scope.cancel()
         }
         scope.launch {
-            store.labels.collect { label ->
-                when (label) {
-                    MainStore.Label.SignedOut -> onSignedOut()
-                }
-            }
+            store.labels.filterIsInstance<MainStore.Label.SignedOut>().collect { onSignedOut() }
         }
     }
 
     override fun onTeamClick(teamId: Long?) = store.accept(MainStore.Intent.SelectTeam(teamId))
+    override fun onGoBack() = store.accept(MainStore.Intent.GoBack)
+    override fun onGoForward() = store.accept(MainStore.Intent.GoForward)
     override fun onChannelClick(channelId: Long) = store.accept(MainStore.Intent.SelectChannel(channelId))
     override fun onCreateTeamClick() = store.accept(MainStore.Intent.OpenCreateTeam)
     override fun onCreateTeamDismiss() = store.accept(MainStore.Intent.CloseCreateTeam)

@@ -4,6 +4,7 @@ import com.cowork.desktop.client.data.network.FakeHttpEngine
 import com.cowork.desktop.client.data.network.FakeResponse
 import com.cowork.desktop.client.data.network.createHttpClient
 import com.cowork.desktop.client.domain.model.ChatAttachment
+import com.cowork.desktop.client.domain.model.ChatEmbed
 import com.cowork.desktop.client.domain.model.ChatMessageSearchQuery
 import com.cowork.desktop.client.domain.model.ThreadStatus
 import com.cowork.desktop.client.domain.model.WebhookAuthor
@@ -25,6 +26,22 @@ class ChatApiTest {
     private fun api(body: String): Pair<ChatApi, FakeHttpEngine> {
         val engine = FakeHttpEngine { FakeResponse(HttpStatusCode.OK, body) }
         return ChatApi(createHttpClient(engine), BASE) to engine
+    }
+
+    @Test
+    fun messageEmbedsAreReadInOrderAndOlderMessagesDefaultToEmpty() = runBlocking {
+        val (api, _) = api(
+            """{"data":[{"_id":"a","channelId":10,"content":"링크","embeds":[
+                {"url":"https://a.test","siteName":"A","title":"제목","description":"설명","imageUrl":"https://a.test/i","color":"#123abc"},
+                {"url":"https://b.test","siteName":null,"title":null,"description":null,"imageUrl":null,"color":null}]},
+                {"_id":"b","channelId":10,"content":"이전 메시지"}]}""",
+        )
+        val (current, legacy) = api.getMessages("token", channelId = 10, before = null)
+        assertEquals(listOf(
+            ChatEmbed("https://a.test", "A", "제목", "설명", "https://a.test/i", "#123abc"),
+            ChatEmbed("https://b.test"),
+        ), current.embeds)
+        assertEquals(emptyList(), legacy.embeds)
     }
 
     @Test

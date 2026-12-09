@@ -1038,7 +1038,7 @@ private fun directoryStatusColor(status: String?): Color = when (status?.upperca
     else -> MaterialTheme.colorScheme.outline
 }
 
-private fun String?.directoryStatusLabel(): String = when (this?.uppercase()) {
+internal fun String?.directoryStatusLabel(): String = when (this?.uppercase()) {
     "ONLINE", "ACTIVE" -> "온라인"
     "DO_NOT_DISTURB", "DND", "BUSY" -> "방해 금지"
     "AWAY", "IDLE" -> "자리 비움"
@@ -1046,7 +1046,7 @@ private fun String?.directoryStatusLabel(): String = when (this?.uppercase()) {
     else -> "상태 정보 없음"
 }
 
-private fun UserProfile.directoryName(): String =
+internal fun UserProfile.directoryName(): String =
     nickname?.takeIf(String::isNotBlank)
         ?: name.takeIf(String::isNotBlank)
         ?: email.takeIf(String::isNotBlank)

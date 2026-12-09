@@ -1,6 +1,7 @@
 package com.cowork.desktop.client.feature.main.store
 
 import com.arkivanov.mvikotlin.core.store.Store
+import com.cowork.desktop.client.data.remote.ChatSocketEvent.MessageEmbedsUpdated
 import com.cowork.desktop.client.domain.model.AppLanguage
 import com.cowork.desktop.client.domain.model.AppTheme
 import com.cowork.desktop.client.domain.model.Channel
@@ -24,7 +25,10 @@ interface MainStore : Store<Intent, State, Label> {
 
     sealed interface Intent {
         data object Reload : Intent
-        data class SelectTeam(val teamId: Long?) : Intent
+        sealed interface TeamNavigation : Intent
+        data class SelectTeam(val teamId: Long?) : TeamNavigation
+        data object GoBack : TeamNavigation
+        data object GoForward : TeamNavigation
         data class SelectChannel(val channelId: Long) : Intent
         data object OpenCreateTeam : Intent
         data object CloseCreateTeam : Intent
@@ -166,7 +170,14 @@ interface MainStore : Store<Intent, State, Label> {
         val isUpdatingSettings: Boolean = false,
         val typingUserIds: Set<Long> = emptySet(),
         val unreadCounts: Map<Long, Int> = emptyMap(),
+        val previousTeams: List<Long?> = emptyList(),
+        val nextTeams: List<Long?> = emptyList(),
     ) {
+        val canGoBack: Boolean get() = previousTeams.isNotEmpty()
+        val canGoForward: Boolean get() = nextTeams.isNotEmpty()
+        val taskbarUnreadCount: Int
+            get() = unreadCounts.values.sumOf { it.coerceAtLeast(0).toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+
         val isSystemAdmin: Boolean
             get() = accountSystemRole == "ROLE_ADMIN"
 
@@ -212,5 +223,6 @@ interface MainStore : Store<Intent, State, Label> {
 
     sealed interface Label {
         data object SignedOut : Label
+        data class EmbedsUpdated(val update: MessageEmbedsUpdated) : Label
     }
 }

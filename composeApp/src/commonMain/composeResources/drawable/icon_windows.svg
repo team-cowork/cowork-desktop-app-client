@@ -1,9 +1,9 @@
-<svg width="512" height="512" viewBox="987 274 4646 4646" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <!-- White background -->
-  <rect x="987" y="274" width="4646" height="4646" fill="#FFFFFF"/>
+<svg width="512" height="512" viewBox="1140 427 4340 4340" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="1140" y="427" width="4340" height="4340" rx="1480" fill="#FFFFFF"/>
 
   <!-- Original red cube logo (team.cowork Logo 시안 2) -->
-  <g stroke="#EF4444" stroke-width="91.5714" stroke-linecap="round" stroke-linejoin="round">
+  <g transform="translate(3310 2597) scale(0.875) translate(-3310 -2597)"
+     stroke="#EF4444" stroke-width="104.65" stroke-linecap="round" stroke-linejoin="round">
     <path d="M3584.29 2918L4133.71 2643.29H5232.57L4683.14 2918H3584.29Z"/>
     <path d="M5232.57 2643.29V3742.14L4683.14 4016.86V2918L5232.57 2643.29Z"/>
     <path d="M3584.29 2918V4016.86H4683.14V2918H3584.29Z"/>

@@ -1,6 +1,7 @@
 package com.cowork.desktop.client.feature.main.component
 
 import com.cowork.desktop.client.data.local.LayoutPreferenceStorage
+import com.cowork.desktop.client.data.remote.ChatSocketEvent.MessageEmbedsUpdated
 import com.cowork.desktop.client.domain.model.AppLanguage
 import com.cowork.desktop.client.domain.model.AppTheme
 import com.cowork.desktop.client.domain.model.ChannelType
@@ -9,12 +10,16 @@ import com.cowork.desktop.client.domain.model.TimeFormat
 import com.cowork.desktop.client.domain.model.UserStatus
 import com.cowork.desktop.client.feature.main.store.MainStore
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.Flow
 
 interface MainComponent {
     val state: StateFlow<MainStore.State>
+    val messageEmbedUpdates: Flow<MessageEmbedsUpdated>
     val layoutPreferenceStorage: LayoutPreferenceStorage
 
     fun onTeamClick(teamId: Long?)
+    fun onGoBack()
+    fun onGoForward()
     fun onChannelClick(channelId: Long)
     fun onCreateTeamClick()
     fun onCreateTeamDismiss()
