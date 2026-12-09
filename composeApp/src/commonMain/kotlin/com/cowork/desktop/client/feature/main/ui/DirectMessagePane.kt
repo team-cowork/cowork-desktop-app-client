@@ -45,7 +45,9 @@ import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.UserProfile
 import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.ServerResponseException
 import io.ktor.http.HttpStatusCode
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -76,20 +78,17 @@ internal fun DirectMessagePane(
 
     LaunchedEffect(channelId, openAttempt) {
         firstPageError = null
-        while (true) {
-            try {
-                messages = fetchFirstDmPage { chatRepository.getMessages(channelId) }
-                break
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if ((e as? ClientRequestException)?.response?.status == HttpStatusCode.Forbidden) {
-                    firstPageError = "이 대화의 메시지를 읽을 권한이 없습니다."
-                    return@LaunchedEffect
-                }
-                firstPageError = "메시지를 불러오지 못했습니다."
-                delay(3_000)
+        try {
+            messages = fetchFirstDmPage { chatRepository.getMessages(channelId) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            firstPageError = if ((e as? ClientRequestException)?.response?.status == HttpStatusCode.Forbidden) {
+                "이 대화의 메시지를 읽을 권한이 없습니다."
+            } else {
+                "메시지를 불러오지 못했습니다."
             }
+            return@LaunchedEffect
         }
         hasMore = messages.size == ChatApi.MESSAGE_PAGE_SIZE
         canRead = true
@@ -287,10 +286,15 @@ internal suspend fun fetchFirstDmPage(fetch: suspend () -> List<ChatMessage>): L
     for (waitMillis in listOf(1_000L, 2_000L, 4_000L)) {
         try {
             return fetch()
-        } catch (e: ClientRequestException) {
-            if (e.response.status != HttpStatusCode.Forbidden) throw e
-            delay(waitMillis)
+        } catch (e: Exception) {
+            val retryable = when (e) {
+                is ClientRequestException -> e.response.status == HttpStatusCode.Forbidden
+                is ServerResponseException, is IOException -> true
+                else -> false
+            }
+            if (!retryable) throw e
         }
+        delay(waitMillis)
     }
     return fetch()
 }
