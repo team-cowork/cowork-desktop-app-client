@@ -190,7 +190,7 @@ internal fun DirectMessagePane(
                                     createdAt = message.createdAt,
                                     modifier = Modifier.alpha(if (message.id.startsWith("optimistic-")) 0.55f else 1f),
                                 ) {
-                                    MessageContent(message.content)
+                                    MessageContent(message)
                                 }
                             }
                             if (hasMore) {

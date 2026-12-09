@@ -1,6 +1,7 @@
 package com.cowork.desktop.client.data.remote
 
 import com.cowork.desktop.client.domain.model.ChatAttachment
+import com.cowork.desktop.client.domain.model.ChatEmbed
 import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.ChatReaction
 import com.cowork.desktop.client.domain.model.MentionedChatMessage
@@ -135,6 +136,9 @@ class JvmChatSocket(
     /** 서버 이벤트를 해석한다. 접근이 회수된 룸은 재연결 때 다시 join하지 않도록 지운다. */
     internal fun handleServerEvent(name: String, json: JSONObject): ChatSocketEvent? = when (name) {
         "message" -> parseMessage(json)?.let(ChatSocketEvent::MessageReceived)
+        "message:embeds:updated" -> json.stringOrNull("messageId")?.let { id ->
+            json.optJSONArray("embeds")?.let { ChatSocketEvent.MessageEmbedsUpdated(id, it.toEmbeds()) }
+        }
         "message:edited" -> json.stringOrNull("messageId")?.let {
             ChatSocketEvent.MessageEdited(
                 messageId = it,
@@ -255,6 +259,7 @@ class JvmChatSocket(
             createdAt = json.stringOrNull("createdAt"),
             attachments = attachments,
             reactions = reactions,
+            embeds = json.arrayOrEmpty("embeds").toEmbeds(),
             isEdited = json.optBoolean("isEdited"),
             isPinned = json.optBoolean("isPinned"),
             clientMessageId = json.stringOrNull("clientMessageId"),
@@ -345,7 +350,7 @@ class JvmChatSocket(
 
 private val SERVER_EVENTS = listOf(
     "message", "message:edited", "message:deleted", "message:pinned", "message:unpinned",
-    "message:reaction:added", "message:reaction:removed", "typing",
+    "message:embeds:updated", "message:reaction:added", "message:reaction:removed", "typing",
     "channel:created", "channel:updated", "channel:deleted", "channel:access:revoked", "team:access:revoked",
     "thread:created", "thread:updated", "thread:rejected",
     "project:created", "project:updated", "project:deleted",
@@ -409,6 +414,19 @@ private fun JSONObject.objectOrNull(key: String): JSONObject? {
 
 private fun JSONObject.arrayOrEmpty(key: String): JSONArray =
     optJSONArray(key) ?: JSONArray()
+
+private fun JSONArray.toEmbeds(): List<ChatEmbed> = mapObjects { embed ->
+    embed.stringOrNull("url")?.let { url ->
+        ChatEmbed(
+            url = url,
+            siteName = embed.stringOrNull("siteName"),
+            title = embed.stringOrNull("title"),
+            description = embed.stringOrNull("description"),
+            imageUrl = embed.stringOrNull("imageUrl"),
+            color = embed.stringOrNull("color"),
+        )
+    }
+}.filterNotNull()
 
 private fun JSONArray.mapLongs(): List<Long> = buildList {
     repeat(length()) { index ->

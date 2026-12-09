@@ -159,6 +159,7 @@ class MainStoreFactory(
         private var typingStopJob: Job? = null
         private var socketToken: String? = null
         private var socketTokenRefreshTried = false
+        private val embedUpdates = MessageEmbedUpdates()
 
         override fun executeAction(action: Action) {
             when (action) {
@@ -414,6 +415,11 @@ class MainStoreFactory(
                         ?.let(chatSocket::joinChannel)
                 }
                 is ChatSocketEvent.MessageReceived -> dispatch(Msg.PrependMessage(event.message))
+                is ChatSocketEvent.MessageEmbedsUpdated -> {
+                    embedUpdates.record(event)
+                    dispatch(Msg.UpdateMessageEmbeds(event))
+                    publish(Label.EmbedsUpdated(event))
+                }
                 is ChatSocketEvent.MessageEdited -> dispatch(Msg.UpdateMessageContent(event.messageId, event.content))
                 is ChatSocketEvent.MessageDeleted -> dispatch(Msg.RemoveMessage(event.messageId))
                 is ChatSocketEvent.MessagePinned,
@@ -531,7 +537,7 @@ class MainStoreFactory(
             scope.launch {
                 dispatch(Msg.SetLoadingMessages(true))
                 // threadId 없이 조회하면 서버가 스레드 메시지를 빼고 준다. 인라인 답장(parentMessageId)은 채널 메시지다.
-                val result = runCatching { chatRepository.getMessages(channelId = channelId) }
+                val result = runCatching { embedUpdates.load { chatRepository.getMessages(channelId = channelId) } }
                 if (state().selectedChannelId != channelId) return@launch
                 result
                     .onSuccess { messages -> dispatch(Msg.SetMessages(messages)) }
@@ -1001,6 +1007,7 @@ class MainStoreFactory(
         data class ReorderChannels(val fromIndex: Int, val toIndex: Int) : Msg
         data class ReorderProjects(val fromIndex: Int, val toIndex: Int) : Msg
         data class PrependMessage(val message: ChatMessage) : Msg
+        data class UpdateMessageEmbeds(val update: ChatSocketEvent.MessageEmbedsUpdated) : Msg
         data class RemoveOptimisticMessage(val tempId: String) : Msg
         data class SetMemberProfiles(val profiles: Map<Long, com.cowork.desktop.client.domain.model.UserProfile>) : Msg
         data class SetChatDraft(val draft: String) : Msg
@@ -1142,6 +1149,7 @@ class MainStoreFactory(
                 copy(projects = projects.moveItem(msg.fromIndex, msg.toIndex))
             }
             is Msg.PrependMessage -> reduceReceivedMessage(msg.message)
+            is Msg.UpdateMessageEmbeds -> copy(messages = messages.withEmbedUpdate(msg.update))
             is Msg.RemoveOptimisticMessage -> copy(messages = messages.filterNot { it.id == msg.tempId })
             is Msg.SetMemberProfiles -> copy(memberProfiles = memberProfiles + msg.profiles)
             is Msg.SetChatDraft -> copy(chatDraft = msg.draft)

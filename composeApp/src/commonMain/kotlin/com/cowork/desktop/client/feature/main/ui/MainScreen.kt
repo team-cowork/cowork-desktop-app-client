@@ -134,6 +134,7 @@ import com.cowork.desktop.client.domain.model.AppLanguage
 import com.cowork.desktop.client.domain.model.AppTheme
 import com.cowork.desktop.client.domain.model.Channel
 import com.cowork.desktop.client.domain.model.ChannelType
+import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.DateFormat
 import com.cowork.desktop.client.domain.model.Project
 import com.cowork.desktop.client.domain.model.ProjectStatus
@@ -146,6 +147,8 @@ import com.cowork.desktop.client.domain.model.Webhook
 import com.cowork.desktop.client.domain.model.UserStatus
 import com.cowork.desktop.client.feature.main.component.MainComponent
 import com.cowork.desktop.client.feature.main.store.MainStore
+import com.cowork.desktop.client.feature.main.store.MessageEmbedUpdates
+import com.cowork.desktop.client.feature.main.store.withEmbedUpdate
 import com.cowork.desktop.client.data.remote.ChatApi
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.ThreadRepository
@@ -1260,13 +1263,15 @@ private val remoteImageCache = RemoteImageCache<ImageBitmap>(
 
 @Composable
 internal fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
-    val url = imageUrl?.takeIf { it.isNotBlank() }
-    val imageState = produceState(initialValue = url?.let(remoteImageCache::peek), key1 = url) {
-        value = url?.let(remoteImageCache::peek)
-        if (url == null || value != null) return@produceState
-        value = remoteImageCache.get(url) { decodeImageBitmap(httpClient.get(it).readRawBytes()) }
-    }
-    return imageState.value
+    val url = imageUrl?.takeIf { it.isNotBlank() } ?: return null
+    return rememberCachedImageBitmap("image:$url") { decodeImageBitmap(httpClient.get(url).readRawBytes()) }
+}
+
+@Composable
+internal fun rememberCachedImageBitmap(cacheKey: String, load: suspend () -> ImageBitmap?): ImageBitmap? = key(cacheKey) {
+    produceState(initialValue = remoteImageCache.peek(cacheKey)) {
+        value = remoteImageCache.get(cacheKey) { load() }
+    }.value
 }
 
 @Composable
@@ -1893,15 +1898,25 @@ private fun ThreadDetailDialog(
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
     var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
     var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
+    val embedUpdates = remember(thread.id) { MessageEmbedUpdates() }
     val canReply = !thread.isArchived && thread.status == ThreadStatus.ACTIVE
     val canManageThread = thread.createdBy == state.accountId || state.canManageChannel(state.selectedChannel?.createdBy)
+
+    suspend fun loadReplies() = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
+
+    LaunchedEffect(thread.id, component) {
+        component.messageEmbedUpdates.collect { update ->
+            embedUpdates.record(update)
+            threadMessages = threadMessages.withEmbedUpdate(update)
+        }
+    }
 
     LaunchedEffect(thread.id) {
         isLoadingReplies = true
         actionError = null
         while (true) {
             runCatching {
-                loadThreadReplies(chatRepository, thread.channelId, thread.id)
+                loadReplies()
             }.onSuccess {
                 threadMessages = it
                 actionError = null
@@ -1953,7 +1968,7 @@ private fun ThreadDetailDialog(
             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                 delay(waitMillis)
                 val loaded = runCatching {
-                    loadThreadReplies(chatRepository, thread.channelId, thread.id)
+                    loadReplies()
                 }.getOrNull() ?: continue
                 val persisted = loaded.any { it.confirms(optimistic) }
                 threadMessages = if (persisted) loaded else {
@@ -2971,7 +2986,7 @@ private fun MessageRow(
                     }
                     Spacer(Modifier.height(4.dp))
                 }
-                MessageContent(message.content)
+                MessageContent(message)
                 val attachments = message.attachments
                 if (attachments.isNotEmpty()) {
                     val uriHandler = LocalUriHandler.current
@@ -3174,42 +3189,39 @@ internal fun messageTimeLabel(createdAt: String?, today: LocalDate = LocalDate.n
 
 /** 메시지 본문의 마크다운을 그린다. 채팅처럼 줄바꿈은 그대로 두고 제목은 본문에 맞게 줄인다. */
 @Composable
-internal fun MessageContent(content: String) {
+internal fun MessageContent(message: ChatMessage) {
     val body = MaterialTheme.typography.bodyMedium
-    val githubLinks = remember(content) { githubCodeLinks(content) }
     SelectionContainer {
-        Column {
-            Markdown(
-                // 짧은 메시지라 바로 파싱해 목록 높이가 나중에 바뀌지 않게 한다.
-                markdownState = rememberMarkdownState(content, immediate = true),
-                colors = markdownColor(text = MaterialTheme.colorScheme.onBackground),
-                typography = markdownTypography(
-                    h1 = MaterialTheme.typography.titleLarge,
-                    h2 = MaterialTheme.typography.titleMedium,
-                    h3 = MaterialTheme.typography.titleSmall,
-                    h4 = MaterialTheme.typography.titleSmall,
-                    h5 = MaterialTheme.typography.titleSmall,
-                    h6 = MaterialTheme.typography.titleSmall,
-                    text = body,
-                    paragraph = body,
-                    ordered = body,
-                    bullet = body,
-                    list = body,
-                    quote = body,
-                    textLink = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
-                ),
-                modifier = Modifier.fillMaxWidth(),
-                // 채팅 메시지라 목록 항목 사이를 본문 줄 간격만큼만 둔다.
-                padding = markdownPadding(list = 0.dp, listItemTop = 0.dp, listItemBottom = 0.dp),
-                annotator = markdownAnnotator(markdownAnnotatorConfig(eolAsNewLine = true)),
-                components = markdownComponents(
-                    codeFence = { MarkdownCodeFence(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
-                    codeBlock = { MarkdownCodeBlock(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
-                ),
-            )
-            githubLinks.forEach { GithubCodeEmbed(it) }
-        }
+        Markdown(
+            // 짧은 메시지라 바로 파싱해 목록 높이가 나중에 바뀌지 않게 한다.
+            markdownState = rememberMarkdownState(message.content, immediate = true),
+            colors = markdownColor(text = MaterialTheme.colorScheme.onBackground),
+            typography = markdownTypography(
+                h1 = MaterialTheme.typography.titleLarge,
+                h2 = MaterialTheme.typography.titleMedium,
+                h3 = MaterialTheme.typography.titleSmall,
+                h4 = MaterialTheme.typography.titleSmall,
+                h5 = MaterialTheme.typography.titleSmall,
+                h6 = MaterialTheme.typography.titleSmall,
+                text = body,
+                paragraph = body,
+                ordered = body,
+                bullet = body,
+                list = body,
+                quote = body,
+                textLink = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline)),
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            // 채팅 메시지라 목록 항목 사이를 본문 줄 간격만큼만 둔다.
+            padding = markdownPadding(list = 0.dp, listItemTop = 0.dp, listItemBottom = 0.dp),
+            annotator = markdownAnnotator(markdownAnnotatorConfig(eolAsNewLine = true)),
+            components = markdownComponents(
+                codeFence = { MarkdownCodeFence(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+                codeBlock = { MarkdownCodeBlock(it.content, it.node) { code, language, _ -> CodeBlock(code, language) } },
+            ),
+        )
     }
+    message.embeds.forEach { MessageEmbedCard(it) }
 }
 
 /** 메시지 묶음의 첫 줄에만 아바타, 이름, 보낸 시각을 보여 준다. */

@@ -1,6 +1,7 @@
 package com.cowork.desktop.client.data.remote
 
 import com.cowork.desktop.client.domain.model.MessageType
+import com.cowork.desktop.client.domain.model.ChatEmbed
 import com.cowork.desktop.client.domain.model.WebhookAuthor
 import org.json.JSONObject
 import kotlin.test.AfterTest
@@ -20,6 +21,20 @@ class JvmChatSocketEventTest {
     private fun handle(name: String, json: String) = socket.handleServerEvent(name, JSONObject(json))
 
     @Test
+    fun messageAndSubsequentUpdatesCarryTheWholeEmbedList() {
+        val embeds = """[{"url":"https://a.test","title":"제목","siteName":"A","description":"설명","color":"#336699","imageUrl":"https://a.test/i"},{"url":"https://b.test","title":null}]"""
+        val expected = listOf(ChatEmbed("https://a.test", "A", "제목", "설명", "https://a.test/i", "#336699"), ChatEmbed("https://b.test"))
+        val message = handle("message", """{"id":"m1","channelId":10,"content":"링크","embeds":$embeds}""")
+        assertEquals(expected, assertIs<ChatSocketEvent.MessageReceived>(message).message.embeds)
+
+        val name = "message:embeds:updated"
+        assertEquals(ChatSocketEvent.MessageEmbedsUpdated("m1", expected), handle(name, """{"messageId":"m1","embeds":$embeds}"""))
+        assertEquals(ChatSocketEvent.MessageEmbedsUpdated("m1", emptyList()), handle(name, """{"messageId":"m1","embeds":[]}"""))
+        assertNull(handle(name, """{"messageId":"m1"}"""))
+        assertNull(handle(name, """{"embeds":[]}"""))
+    }
+
+    @Test
     fun webhookMessageIsDeliveredWithThreadIdAndSpoiler() {
         val event = handle(
             "message",
@@ -31,6 +46,7 @@ class JvmChatSocketEventTest {
 
         val message = assertIs<ChatSocketEvent.MessageReceived>(event).message
         assertEquals(MessageType.File, message.type)
+        assertEquals(emptyList(), message.embeds)
         assertEquals(MessageType.Unknown, message.mentionedMessage?.type)
         assertNull(message.authorId)
         assertEquals(WebhookAuthor(5, "CI 봇", "https://a.test/x.png"), message.webhook)
