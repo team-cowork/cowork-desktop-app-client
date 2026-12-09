@@ -21,6 +21,7 @@ class ChatEnterTest {
     @Test
     fun shiftEnterInsertsNewlineAtCursorAndEnterSendsOnce() {
         var draft by mutableStateOf("첫째둘째")
+        var isSending by mutableStateOf(true)
         val sent = mutableListOf<String>()
         val focus = FocusRequester()
         ImageComposeScene(240, 120) {
@@ -32,6 +33,7 @@ class ChatEnterTest {
                     draft = ""
                 },
                 placeholder = "",
+                isSending = isSending,
                 modifier = Modifier.focusRequester(focus),
             )
         }.use { scene ->
@@ -49,6 +51,10 @@ class ChatEnterTest {
             assertEquals("첫째\n둘째", draft)
             assertEquals(emptyList(), sent)
 
+            press(Key.Enter)
+            assertEquals(emptyList(), sent)
+            isSending = false
+            scene.render().close()
             press(Key.Enter)
             press(Key.Enter)
             assertEquals(listOf("첫째\n둘째"), sent)

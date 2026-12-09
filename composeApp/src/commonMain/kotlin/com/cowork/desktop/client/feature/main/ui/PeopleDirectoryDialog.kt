@@ -68,6 +68,7 @@ import com.cowork.desktop.client.data.repository.ChannelRepository
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.UserProfile
+import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.domain.model.UserSearchCriteria
 import com.cowork.desktop.client.domain.model.UserSearchPage
 import kotlinx.coroutines.CancellationException
@@ -830,7 +831,11 @@ internal fun DirectoryAvatar(profile: UserProfile?, size: Int) {
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .size(if (size >= 60) 18.dp else 14.dp)
+                .size(when {
+                    size >= 60 -> 18.dp
+                    size >= 32 -> 14.dp
+                    else -> 10.dp
+                })
                 .border(
                     width = if (size >= 60) 3.dp else 2.dp,
                     color = MaterialTheme.colorScheme.surface,
@@ -1032,10 +1037,10 @@ private fun DirectoryErrorBanner(message: String, onDismiss: () -> Unit) {
 
 @Composable
 private fun directoryStatusColor(status: String?): Color = when (status?.uppercase()) {
-    "ONLINE", "ACTIVE" -> MaterialTheme.colorScheme.tertiary
-    "DO_NOT_DISTURB", "DND", "BUSY" -> MaterialTheme.colorScheme.error
-    "AWAY", "IDLE" -> MaterialTheme.colorScheme.secondary
-    else -> MaterialTheme.colorScheme.outline
+    "ONLINE", "ACTIVE" -> coworkExtendedColors.statusOnline
+    "DO_NOT_DISTURB", "DND", "BUSY" -> coworkExtendedColors.statusDnd
+    "AWAY", "IDLE" -> coworkExtendedColors.statusIdle
+    else -> coworkExtendedColors.statusOffline
 }
 
 internal fun String?.directoryStatusLabel(): String = when (this?.uppercase()) {

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
@@ -12,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.repository.ChatRepository
@@ -52,21 +53,11 @@ internal fun DirectMessageSidebar(
         }
     }
 
-    Column(modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(onClick = { showSearch = true }, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Rounded.Search, contentDescription = null)
-            Text("대화 찾기 또는 시작하기")
-        }
-        TextButton(onClick = onJoinTeam) {
-            Icon(Icons.Rounded.Link, contentDescription = null)
-            Text("초대 코드로 참여하기")
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("다이렉트 메시지", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-            IconButton(onClick = { showSearch = true }) {
-                Icon(Icons.Rounded.Add, contentDescription = "새 메시지")
-            }
-        }
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SidebarAction(Icons.Rounded.Search, "대화 찾기 또는 시작하기", colors.surfaceContainer) { showSearch = true }
+        SidebarAction(Icons.Rounded.Link, "초대 코드로 참여하기", Color.Transparent, onJoinTeam)
+        SidebarSectionHeader("다이렉트 메시지", "새 메시지") { showSearch = true }
         val rows = conversations
         when {
             failed -> {
@@ -83,23 +74,28 @@ internal fun DirectMessageSidebar(
                     val user by produceState<UserProfile?>(null, dm.otherUserId) {
                         value = dm.otherUserId?.let { userRepository.getUserProfile(it) }
                     }
-                    val name = user?.let { it.nickname ?: it.name } ?: "알 수 없는 사용자"
+                    val name = user?.directoryName() ?: "알 수 없는 사용자"
+                    val selected = dm.channelId == selectedId
                     Surface(
-                        selected = dm.channelId == selectedId,
+                        selected = selected,
                         onClick = { onOpen(dm.channelId) },
                         shape = MaterialTheme.shapes.medium,
-                        color = if (dm.channelId == selectedId) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        color = if (selected) colors.surfaceContainerHigh else Color.Transparent,
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().padding(8.dp),
+                            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             DirectoryAvatar(user, size = 32)
                             Column(Modifier.weight(1f)) {
-                                Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                                    color = if (selected || dm.unreadCount > 0) colors.onSurface else colors.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                )
                                 dm.lastMessage?.content?.takeIf { it.isNotEmpty() }?.let {
-                                    Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                                    Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 }
                             }
                             if (dm.unreadCount > 0 && dm.channelId != selectedId) {
@@ -116,5 +112,18 @@ internal fun DirectMessageSidebar(
             showSearch = false
             onOpen(it)
         })
+    }
+}
+
+@Composable
+private fun SidebarAction(icon: ImageVector, label: String, background: Color, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().height(32.dp), color = background, shape = MaterialTheme.shapes.small) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
