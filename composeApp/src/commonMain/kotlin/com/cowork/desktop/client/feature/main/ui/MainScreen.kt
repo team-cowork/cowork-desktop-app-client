@@ -1,19 +1,16 @@
 package com.cowork.desktop.client.feature.main.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,17 +47,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
@@ -100,7 +100,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -115,11 +114,15 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -145,11 +148,13 @@ import com.cowork.desktop.client.domain.model.ThreadStatus
 import com.cowork.desktop.client.domain.model.TimeFormat
 import com.cowork.desktop.client.domain.model.Webhook
 import com.cowork.desktop.client.domain.model.UserStatus
+import com.cowork.desktop.client.domain.model.withoutConfirmedSends
 import com.cowork.desktop.client.feature.main.component.MainComponent
 import com.cowork.desktop.client.feature.main.store.MainStore
 import com.cowork.desktop.client.feature.main.store.MessageEmbedUpdates
 import com.cowork.desktop.client.feature.main.store.withEmbedUpdate
 import com.cowork.desktop.client.data.remote.ChatApi
+import com.cowork.desktop.client.data.remote.newIdempotencyKey
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.ThreadRepository
 import com.cowork.desktop.client.data.repository.UserRepository
@@ -161,7 +166,6 @@ import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.ui.theme.CoworkTheme
 import com.cowork.desktop.client.Res
 import com.cowork.desktop.client.icon_windows
-import com.cowork.desktop.client.logo_cowork
 import com.cowork.desktop.client.util.AppRelease
 import com.cowork.desktop.client.util.RemoteImageCache
 import com.cowork.desktop.client.util.decodeImageBitmap
@@ -176,6 +180,8 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import java.time.Duration
@@ -195,7 +201,9 @@ import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
 
-// status colors resolved at composition time via coworkExtendedColors
+private val AccountBarHeight = 56.dp
+private val AccountBarMargin = 8.dp
+private val AccountBarSpace = AccountBarHeight + AccountBarMargin * 2
 
 private val DndOptions = listOf(
     "30분" to 0.5,
@@ -210,10 +218,10 @@ fun MainScreen(component: MainComponent) {
     val state by component.state.collectAsState()
     val density = LocalDensity.current
     var teamRailWidth by remember {
-        mutableStateOf(component.layoutPreferenceStorage.getTeamRailWidth()?.dp?.coerceIn(60.dp, 80.dp) ?: 68.dp)
+        mutableStateOf(component.layoutPreferenceStorage.getTeamRailWidth()?.dp?.coerceIn(60.dp, 80.dp) ?: 72.dp)
     }
     var channelPaneWidth by remember {
-        mutableStateOf(component.layoutPreferenceStorage.getChannelPaneWidth()?.dp?.coerceIn(220.dp, 420.dp) ?: 280.dp)
+        mutableStateOf(component.layoutPreferenceStorage.getChannelPaneWidth()?.dp?.coerceIn(220.dp, 420.dp) ?: 240.dp)
     }
     var managedTeamId by remember { mutableStateOf<Long?>(null) }
     var managedChannelId by remember { mutableStateOf<Long?>(null) }
@@ -241,52 +249,50 @@ fun MainScreen(component: MainComponent) {
                     onJoinTeam = { isJoinTeamOpen = true },
                 )
 
-                VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.34f))
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                if (state.selectedTeamId == null) {
-                    Column(Modifier.width(channelPaneWidth).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))) {
+                Box(
+                    Modifier.width(channelPaneWidth).fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.surface).padding(bottom = AccountBarSpace),
+                ) {
+                    if (state.selectedTeamId == null) {
                         DirectMessageSidebar(
                             selectedId = directMessageChannelId,
                             currentUserId = state.accountId,
                             onOpen = { directMessageChannelId = it },
                             onJoinTeam = { isJoinTeamOpen = true },
-                            modifier = Modifier.weight(1f),
                         )
-                        AccountBar(state = state, onClick = component::onAccountMenuClick)
+                    } else {
+                        ChannelPane(
+                            state = state,
+                            onChannelClick = component::onChannelClick,
+                            onCreateChannelClick = component::onCreateChannelClick,
+                            onProjectClick = component::onProjectClick,
+                            onCreateProjectClick = component::onCreateProjectClick,
+                            onReorderChannels = component::onReorderChannels,
+                            onReorderProjects = component::onReorderProjects,
+                            onThreadClick = component::onThreadClick,
+                            onManageTeam = { managedTeamId = state.selectedTeamId },
+                            onManageChannel = { managedChannelId = it },
+                            onOpenPeople = { isPeopleDirectoryOpen = true },
+                            onOpenSearch = { isMessageSearchOpen = true },
+                        )
                     }
-                } else {
-                    ChannelPane(
-                        state = state,
-                        width = channelPaneWidth,
-                        onChannelClick = component::onChannelClick,
-                        onCreateChannelClick = component::onCreateChannelClick,
-                        onProjectClick = component::onProjectClick,
-                        onCreateProjectClick = component::onCreateProjectClick,
-                        onAccountBarClick = component::onAccountMenuClick,
-                        onReorderChannels = component::onReorderChannels,
-                        onReorderProjects = component::onReorderProjects,
-                        onThreadClick = component::onThreadClick,
-                        onManageTeam = { managedTeamId = state.selectedTeamId },
-                        onManageChannel = { managedChannelId = it },
-                        onOpenPeople = { isPeopleDirectoryOpen = true },
-                        onOpenSearch = { isMessageSearchOpen = true },
-                    )
                 }
 
-                VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
+                VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 if (state.selectedTeamId == null) {
                     val channelId = directMessageChannelId
                     if (channelId == null) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("대화를 선택하세요", style = MaterialTheme.typography.titleLarge)
-                                Text("왼쪽에서 대화를 고르거나 새 메시지를 시작할 수 있습니다", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+                        WorkspaceEmptyState(
+                            icon = Icons.Rounded.ChatBubbleOutline,
+                            title = "대화를 선택하세요",
+                            description = "왼쪽에서 대화를 고르거나 새 메시지를 시작할 수 있습니다",
+                        )
                     } else {
                         key(channelId) {
-                            DirectMessagePane(channelId = channelId, onDismiss = { directMessageChannelId = null })
+                            DirectMessagePane(channelId = channelId, accountId = state.accountId, onDismiss = { directMessageChannelId = null })
                         }
                     }
                 } else {
@@ -326,11 +332,19 @@ fun MainScreen(component: MainComponent) {
                 )
             }
 
+            AccountBar(
+                state = state,
+                onClick = component::onAccountMenuClick,
+                onSettingsClick = component::onSettingsClick,
+                modifier = Modifier.align(Alignment.BottomStart).width(teamRailWidth + 1.dp + channelPaneWidth)
+                    .padding(AccountBarMargin),
+            )
+
             AnimatedVisibility(
                 visible = state.isAccountMenuOpen,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = teamRailWidth + 2.dp, bottom = 64.dp)
+                    .padding(bottom = AccountBarHeight + AccountBarMargin)
                     .width(436.dp),
                 enter = fadeIn(),
                 exit = fadeOut(),
@@ -461,29 +475,29 @@ private fun TeamRail(
         modifier = Modifier
             .fillMaxHeight()
             .width(width)
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(vertical = 16.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .padding(top = 12.dp, bottom = AccountBarSpace),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
             selected = state.selectedTeamId == null,
             onClick = { onTeamClick(null) },
             modifier = Modifier.size(48.dp).semantics { contentDescription = "다이렉트 메시지" },
-            shape = MaterialTheme.shapes.medium,
-            color = if (state.selectedTeamId == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+            shape = MaterialTheme.shapes.large,
+            color = if (state.selectedTeamId == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(Res.drawable.logo_cowork),
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                    tint = if (state.selectedTeamId == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
+                Text(
+                    "co",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (state.selectedTeamId == null) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                 )
             }
         }
 
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 10.dp))
+        HorizontalDivider(Modifier.width(32.dp), thickness = 2.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
         if (state.isLoadingTeams) {
             CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -492,7 +506,7 @@ private fun TeamRail(
         LazyColumn(
             modifier = Modifier.weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(state.teams, key = { it.id }) { team ->
                 TeamAvatar(
@@ -520,11 +534,11 @@ private fun AddTeamButton(onClick: () -> Unit) {
 
     Box(
         modifier = Modifier
-            .size(36.dp)
-            .clip(if (isHovered) MaterialTheme.shapes.medium else CircleShape)
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.large)
             .background(
                 if (isHovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                else MaterialTheme.colorScheme.surfaceVariant
+                else MaterialTheme.colorScheme.surface
             )
             .hoverable(interactionSource)
             .clickable(onClick = onClick),
@@ -533,8 +547,8 @@ private fun AddTeamButton(onClick: () -> Unit) {
         Icon(
             imageVector = Icons.Rounded.Add,
             contentDescription = "팀 추가",
-            modifier = Modifier.size(19.dp),
-            tint = Color(0xFF23A55A),
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary,
         )
     }
 }
@@ -544,9 +558,10 @@ private fun JoinTeamButton(onClick: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
     Surface(
-        modifier = Modifier.size(36.dp).hoverable(interactionSource).clickable(onClick = onClick),
-        color = if (isHovered) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        shape = CircleShape,
+        onClick = onClick,
+        modifier = Modifier.size(48.dp).hoverable(interactionSource),
+        color = if (isHovered) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.large,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(Icons.Rounded.Link, contentDescription = "초대 코드로 팀 참여", modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.primary)
@@ -562,9 +577,9 @@ private fun TeamAvatar(
     onManage: () -> Unit,
 ) {
     val background = if (isSelected) MaterialTheme.colorScheme.primary
-                     else MaterialTheme.colorScheme.primaryContainer
+                     else MaterialTheme.colorScheme.surface
     val foreground = if (isSelected) MaterialTheme.colorScheme.onPrimary
-                     else MaterialTheme.colorScheme.onPrimaryContainer
+                     else MaterialTheme.colorScheme.onSurfaceVariant
     var contextMenuVisible by remember { mutableStateOf(false) }
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
@@ -574,9 +589,11 @@ private fun TeamAvatar(
     Box {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
+                .size(48.dp)
+                .clip(MaterialTheme.shapes.large)
                 .background(background)
+                .then(if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.large) else Modifier)
+                .semantics { contentDescription = team.name }
                 .clickable(onClick = onClick)
                 .pointerInput(team.id) {
                     awaitPointerEventScope {
@@ -593,7 +610,7 @@ private fun TeamAvatar(
             if (iconBitmap != null) {
                 Image(
                     bitmap = iconBitmap,
-                    contentDescription = team.name,
+                    contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop,
                 )
@@ -667,12 +684,10 @@ private fun PanelDragHandle(
 @Composable
 private fun ChannelPane(
     state: MainStore.State,
-    width: Dp,
     onChannelClick: (Long) -> Unit,
     onCreateChannelClick: () -> Unit,
     onProjectClick: (Long) -> Unit,
     onCreateProjectClick: () -> Unit,
-    onAccountBarClick: () -> Unit,
     onReorderChannels: (Int, Int) -> Unit,
     onReorderProjects: (Int, Int) -> Unit,
     onThreadClick: (Long) -> Unit,
@@ -681,250 +696,182 @@ private fun ChannelPane(
     onOpenPeople: () -> Unit,
     onOpenSearch: () -> Unit,
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(width)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 64.dp),
+    Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 8.dp)) {
+        Row(
+            Modifier.fillMaxWidth().height(44.dp).padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = state.selectedTeam?.name ?: "팀 없음",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = state.selectedTeam?.myRole?.label() ?: "팀을 생성하거나 초대받아 시작하세요",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (state.selectedTeamId != null) {
-                    IconButton(onClick = onOpenSearch) {
-                        Icon(Icons.Rounded.Tune, contentDescription = "메시지 검색", modifier = Modifier.size(19.dp))
-                    }
-                    IconButton(onClick = onOpenPeople) {
-                        Icon(Icons.Rounded.Person, contentDescription = "사용자 찾기", modifier = Modifier.size(19.dp))
-                    }
-                    IconButton(onClick = onManageTeam) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "팀 관리", modifier = Modifier.size(19.dp))
-                    }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = state.selectedTeam?.name.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                state.selectedTeam?.myRole?.let {
+                    Text(it.label(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                if (state.error != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = state.error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            IconButton(onClick = onOpenSearch, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Search, "메시지 검색", Modifier.size(18.dp))
+            }
+            IconButton(onClick = onOpenPeople, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Person, "사용자 찾기", Modifier.size(18.dp))
+            }
+            IconButton(onClick = onManageTeam, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Rounded.Settings, "팀 관리", Modifier.size(18.dp))
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
+            state.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            SidebarSectionHeader("채널", "채널 만들기", onCreateChannelClick)
+            when {
+                state.isLoadingChannels -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
                 }
-
-                if (state.selectedTeamId != null) {
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "채널",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Bold,
+                state.channels.isEmpty() -> EmptyPaneText("아직 채널이 없습니다.")
+                else -> DraggableItemList(
+                    items = state.channels,
+                    key = { it.id },
+                    onReorder = onReorderChannels,
+                ) { channel, isDragging ->
+                    Column {
+                        ChannelRow(
+                            channel = channel,
+                            isSelected = channel.id == state.selectedChannelId && !isDragging,
+                            canManage = state.canManageChannel(channel.createdBy),
+                            onClick = { onChannelClick(channel.id) },
+                            onManage = { onManageChannel(channel.id) },
+                            unreadCount = state.unreadCounts[channel.id] ?: 0,
                         )
-                        TextButton(onClick = onCreateChannelClick) {
-                            Text("+")
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-
-                when {
-                    state.selectedTeamId == null -> EmptyPaneText("왼쪽 + 버튼으로 팀을 생성하세요.")
-                    state.isLoadingChannels -> Box(
-                        modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-                    }
-                    state.channels.isEmpty() -> EmptyPaneText("아직 채널이 없습니다.")
-                    else -> DraggableItemList(
-                        items = state.channels,
-                        key = { it.id },
-                        onReorder = onReorderChannels,
-                    ) { channel, isDragging ->
-                        Column {
-                            ChannelRow(
-                                channel = channel,
-                                isSelected = channel.id == state.selectedChannelId && !isDragging,
-                                canManage = state.canManageChannel(channel.createdBy),
-                                onClick = { onChannelClick(channel.id) },
-                                onManage = { onManageChannel(channel.id) },
-                                unreadCount = state.unreadCounts[channel.id] ?: 0,
-                            )
-                            if (channel.id == state.selectedChannelId && channel.type == ChannelType.Text) {
-                                state.threads.filter { !it.isArchived }.forEach { thread ->
-                                    ThreadSidebarRow(
-                                        thread = thread,
-                                        isSelected = thread.id == state.selectedThreadId,
-                                        onClick = { onThreadClick(thread.id) },
-                                    )
-                                }
+                        if (channel.id == state.selectedChannelId && channel.type == ChannelType.Text) {
+                            state.threads.filter { !it.isArchived }.forEach { thread ->
+                                ThreadSidebarRow(
+                                    thread = thread,
+                                    isSelected = thread.id == state.selectedThreadId,
+                                    onClick = { onThreadClick(thread.id) },
+                                )
                             }
                         }
                     }
                 }
-
-                if (state.selectedTeamId != null) {
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "프로젝트",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        TextButton(onClick = onCreateProjectClick) {
-                            Text("+")
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    when {
-                        state.isLoadingProjects -> CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp).padding(top = 4.dp),
-                            strokeWidth = 2.dp,
-                        )
-                        state.projects.isEmpty() -> EmptyPaneText("아직 프로젝트가 없습니다.")
-                        else -> DraggableItemList(
-                            items = state.projects,
-                            key = { it.id },
-                            onReorder = onReorderProjects,
-                        ) { project, isDragging ->
-                            ProjectRow(
-                                project = project,
-                                isSelected = project.id == state.selectedProjectId && !isDragging,
-                                teamRole = state.selectedTeam?.myRole ?: TeamRole.Unknown,
-                                onClick = { onProjectClick(project.id) },
-                            )
-                        }
-                    }
+            }
+            Spacer(Modifier.height(16.dp))
+            SidebarSectionHeader("프로젝트", "프로젝트 만들기", onCreateProjectClick)
+            when {
+                state.isLoadingProjects -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                state.projects.isEmpty() -> EmptyPaneText("아직 프로젝트가 없습니다.")
+                else -> DraggableItemList(
+                    items = state.projects,
+                    key = { it.id },
+                    onReorder = onReorderProjects,
+                ) { project, isDragging ->
+                    ProjectRow(
+                        project = project,
+                        isSelected = project.id == state.selectedProjectId && !isDragging,
+                        teamRole = state.selectedTeam?.myRole ?: TeamRole.Unknown,
+                        onClick = { onProjectClick(project.id) },
+                    )
                 }
             }
         }
+    }
+}
 
-        // 계정 바 (하단 고정)
-        AccountBar(
-            state = state,
-            modifier = Modifier.align(Alignment.BottomStart),
-            onClick = onAccountBarClick,
+@Composable
+internal fun SidebarSectionHeader(title: String, actionLabel: String, onAdd: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(32.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            title, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Rounded.Add, actionLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
 private fun AccountBar(
     state: MainStore.State,
-    modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onSettingsClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-
-    // 팝업이 열려있거나 호버 중이면 @github 표시 (팝업 열릴 때 hover 해제로 인한 역방향 애니메이션 방지)
-    val showGithub = (isHovered || state.isAccountMenuOpen) && !state.accountGithub.isNullOrBlank()
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(64.dp)
-            .background(
-                if (isHovered) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
-                else Color.Transparent
-            )
-            .hoverable(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.height(AccountBarHeight),
+        color = colors.surface,
+        shape = MaterialTheme.shapes.small,
+        border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
-        ProfileAvatar(
-            imageUrl = state.accountProfileImageUrl,
-            fallback = state.accountInitial(),
-            size = 36.dp,
-            status = state.accountStatus,
-            ringColor = MaterialTheme.colorScheme.surface,
-        )
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = state.accountDisplayName(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // 자기 공간 내에서 위로 슬라이드하며 텍스트 전환
-            AnimatedContent(
-                targetState = showGithub,
-                transitionSpec = {
-                    if (targetState) {
-                        // 호버 진입: 아래서 위로 올라옴
-                        (slideInVertically(tween(200)) { it } + fadeIn(tween(150))) togetherWith
-                        (slideOutVertically(tween(200)) { -it } + fadeOut(tween(120)))
-                    } else {
-                        // 호버 해제: 위에서 아래로 내려옴
-                        (slideInVertically(tween(200)) { -it } + fadeIn(tween(150))) togetherWith
-                        (slideOutVertically(tween(200)) { it } + fadeOut(tween(120)))
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().clipToBounds(),
-                label = "subtitleSlide",
-            ) { showingGithub ->
-                Text(
-                    text = if (showingGithub) "@${state.accountGithub}" else state.accountStatus.label(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (showingGithub) MaterialTheme.colorScheme.primary else state.accountStatus.dotColor(),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth(),
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp)
+                    .clip(MaterialTheme.shapes.small).clickable(
+                        role = Role.Button,
+                        onClickLabel = if (state.isAccountMenuOpen) "내 프로필 닫기" else "내 프로필 열기",
+                        onClick = onClick,
+                    )
+                    .padding(horizontal = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ProfileAvatar(
+                    imageUrl = state.accountProfileImageUrl,
+                    fallback = state.accountInitial(),
+                    size = 32.dp,
+                    status = state.accountStatus,
+                    ringColor = colors.surface,
+                    modifier = Modifier.semantics { contentDescription = state.accountStatus.label() },
                 )
+                Column {
+                    Text(
+                        state.accountDisplayName(), style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold, color = colors.onSurface,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        state.accountGithub?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: state.accountStatus.label(),
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            UnavailableAudioControl(Icons.Rounded.Mic, "마이크")
+            UnavailableAudioControl(Icons.Rounded.Headphones, "헤드폰")
+            SettingsIconButton(onClick = onSettingsClick)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UnavailableAudioControl(icon: ImageVector, name: String) {
+    val label = "$name · 데스크톱 음성 통화 미지원"
+    TooltipArea(tooltip = {
+        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.inverseSurface) {
+            Text(label, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+        }
+    }) {
+        Row(
+            Modifier.size(52.dp, 36.dp).semantics {
+                contentDescription = label
+                role = Role.Button
+                disabled()
+            },
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            Icon(icon, null, Modifier.size(18.dp), tint = tint)
+            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(14.dp), tint = tint)
         }
     }
 }
@@ -944,13 +891,9 @@ private fun AccountMenuCard(
         Surface(
             modifier = Modifier.width(280.dp).padding(8.dp),
             shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
-            ),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shadowElevation = 4.dp,
         ) {
             Column {
                 Box(modifier = Modifier.fillMaxWidth().height(110.dp)) {
@@ -1171,7 +1114,7 @@ internal fun ProfileAvatar(
                 .fillMaxSize()
                 .clip(CircleShape),
             shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
+            color = MaterialTheme.colorScheme.tertiaryContainer,
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -1187,7 +1130,7 @@ internal fun ProfileAvatar(
                 } else {
                     Text(
                         text = fallback,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
                         style = if (size >= 60.dp) {
                             MaterialTheme.typography.headlineSmall
                         } else {
@@ -1275,50 +1218,10 @@ internal fun rememberCachedImageBitmap(cacheKey: String, load: suspend () -> Ima
 }
 
 @Composable
-private fun SettingsIconButton(
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-
-    Box(
-        modifier = modifier
-            .size(24.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(
-                if (isHovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                else Color.Transparent,
-            )
-            .hoverable(interactionSource)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        SettingsIcon(
-            color = if (isHovered) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+private fun SettingsIconButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+        Icon(Icons.Rounded.Settings, "사용자 설정", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@Composable
-private fun SettingsIcon(
-    color: Color,
-    modifier: Modifier = Modifier.size(15.dp),
-) {
-    Icon(
-        imageVector = Icons.Rounded.Settings,
-        contentDescription = null,
-        modifier = modifier,
-        tint = color,
-    )
 }
 
 @Composable
@@ -1530,8 +1433,7 @@ private fun ChannelRow(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.small)
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
                 )
                 .clickable(onClick = onClick)
                 .pointerInput(channel.id) {
@@ -1544,7 +1446,7 @@ private fun ChannelRow(
                         }
                     }
                 }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1552,7 +1454,7 @@ private fun ChannelRow(
                 imageVector = channel.type.icon(),
                 contentDescription = channel.type.label(),
                 modifier = Modifier.size(17.dp),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = channel.name,
@@ -1634,8 +1536,7 @@ private fun ProjectRow(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.small)
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                    else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
                 )
                 .clickable(onClick = onClick)
                 .pointerInput(project.id) {
@@ -1656,7 +1557,7 @@ private fun ProjectRow(
                 imageVector = Icons.Rounded.FolderOpen,
                 contentDescription = null,
                 modifier = Modifier.size(15.dp),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = project.name,
@@ -1721,7 +1622,7 @@ private fun ThreadSidebarRow(thread: Thread, isSelected: Boolean, onClick: () ->
             .clip(MaterialTheme.shapes.small)
             .background(
                 when {
-                    isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    isSelected -> MaterialTheme.colorScheme.surfaceContainerHigh
                     isHovered -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                     else -> Color.Transparent
                 }
@@ -1893,16 +1794,21 @@ private fun ThreadDetailDialog(
     val chatRepository = koinInject<ChatRepository>()
     val threadRepository = koinInject<ThreadRepository>()
     val scope = rememberCoroutineScope()
-    var replyDraft by remember(thread.id) { mutableStateOf("") }
+    val replyDraft = remember(thread.id) { ChatDraft() }
     var isSending by remember(thread.id) { mutableStateOf(false) }
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
-    var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
-    var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
+    var threadMessages by remember(thread.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var hasLoadedReplies by remember(thread.id) { mutableStateOf(false) }
+    val refreshLock = remember(thread.id) { Mutex() }
     val embedUpdates = remember(thread.id) { MessageEmbedUpdates() }
     val canReply = !thread.isArchived && thread.status == ThreadStatus.ACTIVE
     val canManageThread = thread.createdBy == state.accountId || state.canManageChannel(state.selectedChannel?.createdBy)
 
-    suspend fun loadReplies() = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
+    suspend fun refreshReplies() = refreshLock.withLock {
+        val loaded = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
+        threadMessages = threadMessages.withoutConfirmedSends(loaded).filter(ChatMessage::isOptimistic) + loaded
+        hasLoadedReplies = true
+    }
 
     LaunchedEffect(thread.id, component) {
         component.messageEmbedUpdates.collect { update ->
@@ -1912,27 +1818,25 @@ private fun ThreadDetailDialog(
     }
 
     LaunchedEffect(thread.id) {
-        isLoadingReplies = true
         actionError = null
         while (true) {
             runCatching {
-                loadReplies()
+                refreshReplies()
             }.onSuccess {
-                threadMessages = it
                 actionError = null
             }.onFailure { actionError = it.userMessage() }
-            isLoadingReplies = false
             delay(5_000)
         }
     }
 
     fun sendReply() {
-        val content = replyDraft.trim()
-        if (content.isEmpty() || isSending || !canReply) return
+        val content = replyDraft.text.trim()
+        if (content.isEmpty() || isSending || !hasLoadedReplies || !canReply) return
+        val submittedRevision = replyDraft.revision
         isSending = true
         scope.launch {
-            val optimisticId = "optimistic-thread-${System.currentTimeMillis()}"
-            val optimistic = com.cowork.desktop.client.domain.model.ChatMessage(
+            val optimisticId = "optimistic-thread-${newIdempotencyKey()}"
+            val optimistic = ChatMessage(
                 id = optimisticId,
                 teamId = state.selectedTeamId,
                 projectId = state.selectedProjectId,
@@ -1948,6 +1852,7 @@ private fun ThreadDetailDialog(
                 createdAt = null,
                 clientMessageId = optimisticId,
             )
+            threadMessages = listOf(optimistic) + threadMessages
             val result = runCatching {
                 chatRepository.sendMessage(
                     channelId = thread.channelId,
@@ -1960,21 +1865,15 @@ private fun ThreadDetailDialog(
             }
             isSending = false
             if (result.isFailure) {
+                threadMessages = threadMessages.filterNot { it.id == optimisticId }
                 actionError = result.exceptionOrNull()?.userMessage()
                 return@launch
             }
-            replyDraft = ""
-            threadMessages = listOf(optimistic) + threadMessages
+            replyDraft.clearIfUnchanged(submittedRevision)
             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                 delay(waitMillis)
-                val loaded = runCatching {
-                    loadReplies()
-                }.getOrNull() ?: continue
-                val persisted = loaded.any { it.confirms(optimistic) }
-                threadMessages = if (persisted) loaded else {
-                    (listOf(optimistic) + loaded).distinctBy { it.id }
-                }
-                if (persisted) break
+                if (threadMessages.none { it.id == optimisticId }) break
+                runCatching { refreshReplies() }
             }
         }
     }
@@ -2033,7 +1932,7 @@ private fun ThreadDetailDialog(
                 HorizontalDivider()
 
                 // 메시지 목록
-                if (isLoadingReplies) {
+                if (!hasLoadedReplies && actionError == null) {
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.Center,
@@ -2044,7 +1943,8 @@ private fun ThreadDetailDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "이 스레드에 아직 메시지가 없습니다.",
+                            text = if (hasLoadedReplies) "이 스레드에 아직 메시지가 없습니다."
+                            else "답글을 불러오면 전송할 수 있습니다. 잠시 후 다시 시도합니다.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -2069,18 +1969,13 @@ private fun ThreadDetailDialog(
                 }
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
                 ChatInput(
-                    value = replyDraft,
-                    onValueChange = { replyDraft = it },
+                    value = replyDraft.text,
+                    onValueChange = replyDraft::edit,
                     onSend = ::sendReply,
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     placeholder = if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…",
                     enabled = canReply,
-                    trailingIcon = {
-                        TextButton(
-                            onClick = ::sendReply,
-                            enabled = canReply && replyDraft.isNotBlank() && !isSending,
-                        ) { Text("전송") }
-                    },
+                    sendEnabled = hasLoadedReplies && !isSending,
                 )
             }
         }
@@ -2315,7 +2210,7 @@ private fun WorkspacePane(state: MainStore.State, component: MainComponent) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
+            .padding(16.dp),
     ) {
         when {
             selectedChannel != null -> ChannelWorkspace(state = state, channel = selectedChannel, component = component)
@@ -2325,25 +2220,36 @@ private fun WorkspacePane(state: MainStore.State, component: MainComponent) {
                 currentUserId = state.accountId,
                 onChanged = component::onReloadClick,
             )
-            else -> EmptyWorkspace(state = state)
+            else -> WorkspaceEmptyState(
+                icon = Icons.Rounded.FolderOpen,
+                title = state.selectedTeam?.name ?: "팀을 선택하세요",
+                description = "채널 또는 프로젝트를 선택하세요.",
+            )
         }
     }
 }
 
 @Composable
-private fun EmptyWorkspace(state: MainStore.State) {
-    Text(
-        text = state.selectedTeam?.name ?: "팀을 선택하세요",
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onBackground,
-    )
-    Spacer(modifier = Modifier.height(8.dp))
-    Text(
-        text = "채널 또는 프로젝트를 선택하세요.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+internal fun WorkspaceEmptyState(icon: ImageVector, title: String, description: String) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            modifier = Modifier.widthIn(max = 448.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.outlineVariant),
+        ) {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(64.dp).background(colors.surfaceVariant, MaterialTheme.shapes.extraLarge), contentAlignment = Alignment.Center) {
+                    Icon(icon, null, Modifier.size(32.dp), tint = colors.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(4.dp))
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+        }
+    }
 }
 
 @Composable
@@ -2357,7 +2263,7 @@ private fun ColumnScope.ChannelWorkspace(state: MainStore.State, channel: Channe
         )
         Text(
             text = channel.name,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground,
         )
@@ -2415,7 +2321,7 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
     var isPinnedDialogOpen by remember(state.selectedChannelId) { mutableStateOf(false) }
 
     val isWindowFocused = LocalWindowInfo.current.isWindowFocused
-    val lastMessageId = state.messages.firstOrNull { !it.id.startsWith("optimistic-") }?.id
+    val lastMessageId = state.messages.firstOrNull { !it.isOptimistic }?.id
     LaunchedEffect(state.selectedChannelId, lastMessageId, isWindowFocused) {
         val channelId = state.selectedChannelId ?: return@LaunchedEffect
         if (!isWindowFocused || lastMessageId == null) return@LaunchedEffect
@@ -2463,11 +2369,17 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
         Spacer(Modifier.height(4.dp))
     }
 
-    when {
-        state.isLoadingMessages -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
-        state.messages.isEmpty() -> EmptyPaneText("메시지가 없습니다.")
-        else -> LazyColumn(
-            modifier = Modifier.weight(1f),
+    if (state.isLoadingMessages || state.messages.isEmpty()) {
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (state.isLoadingMessages) {
+                CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp)
+            } else {
+                EmptyPaneText("메시지가 없습니다.")
+            }
+        }
+    } else {
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             reverseLayout = true,
         ) {
             itemsIndexed(state.messages, key = { _, m -> m.id }) { index, message ->
@@ -2483,7 +2395,6 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
             }
         }
     }
-
     Spacer(modifier = Modifier.height(16.dp))
     ChatInput(
         value = state.chatDraft,
@@ -2491,14 +2402,6 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
         onSend = component::onSendChatMessage,
         modifier = Modifier.fillMaxWidth(),
         placeholder = "메시지 입력...",
-        trailingIcon = {
-            IconButton(
-                onClick = component::onSendChatMessage,
-                enabled = state.chatDraft.isNotBlank(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "전송")
-            }
-        },
     )
 
 
@@ -2885,7 +2788,7 @@ private fun MessageRow(
     state: MainStore.State,
     component: MainComponent,
 ) {
-    val isOptimistic = message.id.startsWith("optimistic-")
+    val isOptimistic = message.isOptimistic
     val isEditing = state.editingMessageId == message.id
     val canEdit = !isOptimistic && state.canEditMessage(message.authorId)
     val canDelete = !isOptimistic && state.canDeleteMessage(message.authorId)
@@ -3234,7 +3137,6 @@ internal fun MessageLayout(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val avatarImage = rememberRemoteImageBitmap(avatarUrl, koinInject())
     val avatarSize = 40.dp
     Row(
         modifier = Modifier
@@ -3245,29 +3147,10 @@ internal fun MessageLayout(
     ) {
         Box(modifier = Modifier.width(avatarSize)) {
             if (showHeader) {
-                Surface(
-                    modifier = Modifier.size(avatarSize).clip(CircleShape),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        if (avatarImage != null) {
-                            Image(
-                                bitmap = avatarImage,
-                                contentDescription = null,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                contentScale = ContentScale.Crop,
-                            )
-                        } else {
-                            Text(
-                                text = displayName.take(1).uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
+                ProfileAvatar(
+                    imageUrl = avatarUrl, fallback = displayName.take(1).uppercase(),
+                    size = avatarSize, status = null, ringColor = MaterialTheme.colorScheme.background,
+                )
             }
         }
 
@@ -3278,7 +3161,7 @@ internal fun MessageLayout(
                         text = displayName,
                         modifier = Modifier.alignByBaseline(),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(

@@ -7,6 +7,7 @@ import com.arkivanov.mvikotlin.extensions.coroutines.CoroutineExecutor
 import com.cowork.desktop.client.config.AppConfig
 import com.cowork.desktop.client.data.remote.ChatSocket
 import com.cowork.desktop.client.data.remote.ChatSocketEvent
+import com.cowork.desktop.client.data.remote.newIdempotencyKey
 import com.cowork.desktop.client.data.repository.AuthRepository
 import com.cowork.desktop.client.data.repository.ChannelRepository
 import com.cowork.desktop.client.data.repository.ChatRepository
@@ -36,6 +37,7 @@ import com.cowork.desktop.client.domain.model.toAppLanguage
 import com.cowork.desktop.client.domain.model.toAppTheme
 import com.cowork.desktop.client.domain.model.toDateFormat
 import com.cowork.desktop.client.domain.model.toTimeFormat
+import com.cowork.desktop.client.domain.model.withoutConfirmedSends
 import com.cowork.desktop.client.feature.main.store.MainStore.Intent
 import com.cowork.desktop.client.feature.main.store.MainStore.Label
 import com.cowork.desktop.client.feature.main.store.MainStore.State
@@ -111,10 +113,7 @@ internal fun State.clearTeamContent(): State = copy(
 internal fun State.reduceReceivedMessage(message: ChatMessage): State {
     // 스레드 메시지는 채널 목록에 넣지 않는다. 인라인 답장(parentMessageId)은 채널 메시지다.
     if (message.channelId != selectedChannelId || message.threadId != null) return this
-    val isPersisted = !message.id.startsWith("optimistic-")
-    val rest = messages.filterNot { existing ->
-        isPersisted && existing.id.startsWith("optimistic-") && message.confirms(existing)
-    }
+    val rest = if (message.isOptimistic) messages else messages.withoutConfirmedSends(listOf(message))
     // 같은 생성 이벤트가 다시 오면(수정 뒤 재전송 등) 현재 본문과 위치를 유지하고 임시 메시지만 정리한다.
     if (rest.any { it.id == message.id }) return copy(messages = rest)
     return copy(messages = listOf(message) + rest)
@@ -835,7 +834,7 @@ class MainStoreFactory(
             val teamId = state().selectedTeamId ?: return
             val content = state().chatDraft.trim()
             if (content.isBlank()) return
-            val tempId = "optimistic-${System.currentTimeMillis()}"
+            val tempId = "optimistic-${newIdempotencyKey()}"
             val optimistic = ChatMessage(
                 id = tempId,
                 teamId = teamId,

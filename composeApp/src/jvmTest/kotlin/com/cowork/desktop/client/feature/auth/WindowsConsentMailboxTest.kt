@@ -11,6 +11,19 @@ import kotlin.test.assertTrue
 
 class WindowsConsentMailboxTest {
     @Test
+    fun `secondary launch queues consent before the primary reserves its receiver`() = withMailboxDirectory { directory ->
+        WindowsConsentMailbox.open(directory).use { launcher ->
+            assertEquals(WindowsConsentMailbox.Delivery.Forwarded, launcher.route(id(1), allowLocal = false))
+        }
+        WindowsConsentMailbox.open(directory).use { primary ->
+            assertEquals(WindowsConsentMailbox.Delivery.Local, primary.route(id(2)))
+            val delivered = mutableListOf<String>()
+            primary.receive(delivered::add)
+            assertEquals(listOf(id(1)), delivered)
+        }
+    }
+
+    @Test
     fun `first consent starts locally and a link received during startup waits for the app`() = withMailboxDirectory { directory ->
         WindowsConsentMailbox.open(directory).use { starting ->
             assertEquals(WindowsConsentMailbox.Delivery.Local, starting.route(id(1)))
