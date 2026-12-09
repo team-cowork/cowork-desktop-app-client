@@ -10,7 +10,7 @@ import java.nio.file.Path
 import java.nio.file.StandardOpenOption.CREATE
 import java.nio.file.StandardOpenOption.WRITE
 
-internal class DesktopInstance(directory: Path) : AutoCloseable {
+internal class DesktopInstance private constructor(directory: Path) : AutoCloseable {
     private val activationFile = directory.resolve("activate")
     private val channel = FileChannel.open(
         Files.createDirectories(directory).resolve("instance.lock"), CREATE, WRITE, NOFOLLOW_LINKS,
@@ -37,5 +37,15 @@ internal class DesktopInstance(directory: Path) : AutoCloseable {
     override fun close() {
         // Keep the lock file in place so every launch locks the same file.
         channel.close()
+    }
+
+    companion object {
+        fun open(directory: Path): DesktopInstance? = try {
+            DesktopInstance(directory)
+        } catch (e: IOException) {
+            System.getLogger(DesktopInstance::class.java.name)
+                .log(System.Logger.Level.WARNING, "중복 실행 잠금을 초기화할 수 없습니다.", e)
+            null
+        }
     }
 }
