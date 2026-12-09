@@ -58,17 +58,18 @@ import javax.swing.JFrame
 import javax.swing.SwingUtilities
 
 fun main(args: Array<String>) {
-    DesktopInstance(Path.of(System.getProperty("user.home"), ".cowork")).use { instance ->
+    DesktopInstance.open(Path.of(System.getProperty("user.home"), ".cowork")).use { instance ->
+        val isPrimary = instance?.isPrimary != false
         WindowsConsentMailbox.openWindows().use { mailbox ->
             var handledByMailbox = false
             DesktopOAuthCallbackRegistry.acceptLaunchArgs(args) { requestId ->
-                val delivery = mailbox?.route(requestId, allowLocal = instance.isPrimary)
+                val delivery = mailbox?.route(requestId, allowLocal = isPrimary)
                 if (delivery == WindowsConsentMailbox.Delivery.Rejected) WindowsConsentMailbox.logRejected()
                 handledByMailbox = delivery == WindowsConsentMailbox.Delivery.Forwarded ||
                     delivery == WindowsConsentMailbox.Delivery.Rejected
-                handledByMailbox || (instance.isPrimary && DesktopOAuthCallbackRegistry.offerConsent(requestId))
+                handledByMailbox || (isPrimary && DesktopOAuthCallbackRegistry.offerConsent(requestId))
             }
-            if (!instance.isPrimary) {
+            if (instance?.isPrimary == false) {
                 if (!handledByMailbox) instance.requestActivation()
                 return
             }
@@ -81,7 +82,7 @@ fun main(args: Array<String>) {
 }
 
 @OptIn(ExperimentalComposeUiApi::class) // WindowDecoration.Undecorated(resizerThickness)
-private fun runDesktopApp(instance: DesktopInstance, mailbox: WindowsConsentMailbox?) {
+private fun runDesktopApp(instance: DesktopInstance?, mailbox: WindowsConsentMailbox?) {
     val isMacOs = System.getProperty("os.name")
         .lowercase()
         .contains("mac")
@@ -158,11 +159,11 @@ private fun runDesktopApp(instance: DesktopInstance, mailbox: WindowsConsentMail
                 withContext(Dispatchers.IO) { WindowsCoworkProtocol.register() }
             }
             LaunchedEffect(instance, mailbox) {
-                while (isActive) {
+                while (isActive && (instance != null || mailbox != null)) {
                     val shouldShowWindow = withContext(Dispatchers.IO) {
                         val receivedConsent = mailbox?.receive(DesktopOAuthCallbackRegistry::offerConsent) == true
                         val activationRequested = try {
-                            instance.takeActivationRequest()
+                            instance?.takeActivationRequest() == true
                         } catch (e: IOException) {
                             false
                         }
