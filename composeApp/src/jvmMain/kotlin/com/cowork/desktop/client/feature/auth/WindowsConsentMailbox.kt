@@ -49,16 +49,16 @@ internal class WindowsConsentMailbox private constructor(
     }
 
     @Synchronized
-    internal fun route(requestId: String): Delivery {
+    internal fun route(requestId: String, allowLocal: Boolean = true): Delivery {
         if (!consentRequestIdPattern.matches(requestId)) return Delivery.Rejected
-        var otherReceiver = false
+        var otherReceiver = !allowLocal
         return try {
-            if (claimReceiver()) return Delivery.Local
+            if (allowLocal && claimReceiver()) return Delivery.Local
             otherReceiver = true
             repeat(50) {
                 queueAccess.tryExclusiveLock()?.use {
                     // 큐 잠금을 기다리는 동안 다른 앱이 종료되면 이 실행에서 요청을 받는다.
-                    if (claimReceiver()) return Delivery.Local
+                    if (allowLocal && claimReceiver()) return Delivery.Local
                     val queued = readQueue()
                     if (requestId in queued) return Delivery.Forwarded
                     if (queued.size >= CAPACITY) return Delivery.Rejected
