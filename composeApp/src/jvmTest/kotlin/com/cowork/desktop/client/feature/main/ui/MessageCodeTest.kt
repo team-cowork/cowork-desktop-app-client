@@ -1,11 +1,53 @@
 package com.cowork.desktop.client.feature.main.ui
 
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.InternalComposeUiApi
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.use
+import com.cowork.desktop.client.data.network.FakeHttpEngine
+import com.cowork.desktop.client.data.network.FakeResponse
+import com.cowork.desktop.client.data.network.createHttpClient
 import dev.snipme.highlights.model.SyntaxLanguage
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class MessageCodeTest {
+    @OptIn(ExperimentalComposeUiApi::class, InternalComposeUiApi::class)
+    @Test
+    fun messageCodeFenceNumbersLinesFromOne() {
+        ImageComposeScene(320, 160) {
+            MessageContent("```\nfirst\nsecond\n```")
+        }.use { scene ->
+            scene.render().close()
+            val texts = scene.semanticsOwners.single().getAllSemanticsNodes(mergingEnabled = false)
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                .map { it.text }
+            assertContains(texts, "1\n2")
+        }
+    }
+
+    @Test
+    fun snippetEnforcesByteLimitWithoutContentLength() = runBlocking {
+        val link = githubCodeLinks("https://github.com/a/b/blob/main/x.kt#L1").single()
+        val prefix = "한글\n"
+        val atLimit = prefix + "x".repeat(1_000_000 - prefix.encodeToByteArray().size)
+        var response = FakeResponse(HttpStatusCode.OK, atLimit)
+        createHttpClient(FakeHttpEngine { response }).use { client ->
+            assertEquals("한글", client.fetchGithubSnippet(link))
+            response = response.copy(body = atLimit + "x")
+            assertNull(client.fetchGithubSnippet(link))
+            response = FakeResponse(HttpStatusCode.NotFound, "Not Found")
+            assertNull(client.fetchGithubSnippet(link))
+        }
+    }
+
     @Test
     fun findsOnlyGithubFileLinksWithLines() {
         val content = """

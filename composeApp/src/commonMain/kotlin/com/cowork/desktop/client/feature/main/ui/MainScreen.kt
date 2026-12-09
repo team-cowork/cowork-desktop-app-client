@@ -127,6 +127,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.window.Dialog
 import com.cowork.desktop.client.domain.model.AppLanguage
@@ -2411,9 +2412,11 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
     var pinnedMessages by remember(state.selectedChannelId) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
     var isPinnedDialogOpen by remember(state.selectedChannelId) { mutableStateOf(false) }
 
-    LaunchedEffect(state.selectedChannelId, state.messages.firstOrNull()?.id) {
+    val isWindowFocused = LocalWindowInfo.current.isWindowFocused
+    val lastMessageId = state.messages.firstOrNull { !it.id.startsWith("optimistic-") }?.id
+    LaunchedEffect(state.selectedChannelId, lastMessageId, isWindowFocused) {
         val channelId = state.selectedChannelId ?: return@LaunchedEffect
-        val lastMessageId = state.messages.firstOrNull()?.id ?: return@LaunchedEffect
+        if (!isWindowFocused || lastMessageId == null) return@LaunchedEffect
         runCatching { chatRepository.markChannelRead(channelId, lastMessageId) }
     }
     Row(

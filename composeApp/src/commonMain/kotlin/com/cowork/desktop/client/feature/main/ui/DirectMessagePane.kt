@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,6 +52,7 @@ internal fun DirectMessagePane(
     channelRepository: ChannelRepository = koinInject(),
 ) {
     val scope = rememberCoroutineScope()
+    val windowInfo = LocalWindowInfo.current
     var messages by remember(channelId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var otherUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
     var currentUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
@@ -67,7 +69,9 @@ internal fun DirectMessagePane(
         runCatching {
             messages = chatRepository.getMessages(channelId)
             hasMore = messages.size == ChatApi.MESSAGE_PAGE_SIZE
-            messages.firstOrNull()?.id?.let { chatRepository.markChannelRead(channelId, it) }
+            if (windowInfo.isWindowFocused) {
+                messages.firstOrNull()?.id?.let { chatRepository.markChannelRead(channelId, it) }
+            }
         }.onFailure { error = it.userMessage() }
         isLoading = false
     }
@@ -99,7 +103,9 @@ internal fun DirectMessagePane(
             }
             val persistedHistory = messages.filterNot { it.id.startsWith("optimistic-dm-") }
             messages = (pending + loaded + persistedHistory).distinctBy(ChatMessage::id)
-            loaded.firstOrNull()?.id?.let { runCatching { chatRepository.markChannelRead(channelId, it) } }
+            if (windowInfo.isWindowFocused) {
+                loaded.firstOrNull()?.id?.let { runCatching { chatRepository.markChannelRead(channelId, it) } }
+            }
         }
     }
 

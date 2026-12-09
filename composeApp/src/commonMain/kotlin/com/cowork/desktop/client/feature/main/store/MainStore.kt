@@ -175,6 +175,8 @@ interface MainStore : Store<Intent, State, Label> {
     ) {
         val canGoBack: Boolean get() = previousTeams.isNotEmpty()
         val canGoForward: Boolean get() = nextTeams.isNotEmpty()
+        val taskbarUnreadCount: Int
+            get() = unreadCounts.values.sumOf { it.coerceAtLeast(0).toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
         val isSystemAdmin: Boolean
             get() = accountSystemRole == "ROLE_ADMIN"

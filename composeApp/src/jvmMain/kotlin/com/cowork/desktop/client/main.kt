@@ -44,6 +44,8 @@ import com.sun.jna.ptr.IntByReference
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.painterResource
@@ -161,7 +163,19 @@ private fun runDesktopApp(mailbox: WindowsConsentMailbox?) {
 
             Column {
                 val child = root.childStack.subscribeAsState().value.active.instance
-                AppTitleBar((child as? RootComponent.Child.Main)?.component, windowState, isMacOs, closeApp)
+                val main = (child as? RootComponent.Child.Main)?.component
+                if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+                    LaunchedEffect(window, main) {
+                        if (main == null) {
+                            updateWindowsTaskbarBadge(window, 0)
+                        } else {
+                            main.state.map { it.taskbarUnreadCount }.distinctUntilChanged().collect {
+                                updateWindowsTaskbarBadge(window, it)
+                            }
+                        }
+                    }
+                }
+                AppTitleBar(main, windowState, isMacOs, closeApp)
                 App(root) {
                     OAuthConsentOverlay(root, koin.get<AuthRepository>(), consentApi, showConsentWindow)
                 }

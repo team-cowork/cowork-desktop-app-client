@@ -37,9 +37,15 @@ import dev.snipme.highlights.model.ColorHighlight
 import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxThemes
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.prepareGet
-import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.charset
 import io.ktor.http.contentLength
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.charsets.Charsets
+import io.ktor.utils.io.charsets.decode
+import io.ktor.utils.io.readBuffer
 import org.koin.compose.koinInject
 
 // Discord처럼 ```kt 같은 짧은 이름도 받는다. 전체 이름은 SyntaxLanguage.getByName이 찾는다.
@@ -87,9 +93,9 @@ private fun highlightCode(code: String, language: SyntaxLanguage?, darkMode: Boo
     }
 }
 
-/** 코드 블록을 언어에 맞게 강조해 그린다. [firstLine]을 주면 왼쪽에 줄 번호를 붙인다. */
+/** 코드 블록의 줄 번호는 [firstLine]부터 표시한다. */
 @Composable
-internal fun CodeBlock(code: String, language: String?, firstLine: Int? = null) {
+internal fun CodeBlock(code: String, language: String?, firstLine: Int = 1) {
     val darkMode = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val highlighted = remember(code, language, darkMode) { highlightCode(code, syntaxLanguage(language), darkMode) }
     val style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
@@ -99,16 +105,14 @@ internal fun CodeBlock(code: String, language: String?, firstLine: Int? = null) 
         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
     ) {
         Row(Modifier.padding(10.dp)) {
-            if (firstLine != null) {
-                DisableSelection {
-                    Text(
-                        text = (firstLine until firstLine + code.lines().size).joinToString("\n"),
-                        modifier = Modifier.padding(end = 12.dp),
-                        style = style,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End,
-                    )
-                }
+            DisableSelection {
+                Text(
+                    text = (firstLine until firstLine + code.lines().size).joinToString("\n"),
+                    modifier = Modifier.padding(end = 12.dp),
+                    style = style,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                )
             }
             Text(
                 text = highlighted,
@@ -147,27 +151,36 @@ internal fun githubCodeLinks(content: String): List<GithubCodeLink> =
     }.distinct().toList()
 
 private const val MaxEmbedLines = 30
-private const val MaxGithubFileBytes = 1_000_000L
+private const val MaxGithubFileBytes = 1_000_000
 
 // 공개 저장소 파일만 가져온다. 비공개 저장소는 404라 임베드 없이 링크만 남는다.
 private val githubSnippetCache = RemoteImageCache<String>(maxEntries = 64)
+
+internal suspend fun HttpClient.fetchGithubSnippet(link: GithubCodeLink): String? =
+    prepareGet(link.rawUrl) {
+        // 오류 응답 본문도 Ktor가 예외에 담기 위해 전부 읽지 않도록 한다.
+        expectSuccess = false
+    }.execute { response ->
+        if (!response.status.isSuccess() || (response.contentLength() ?: 0L) > MaxGithubFileBytes) return@execute null
+        val channel = response.bodyAsChannel()
+        val body = channel.readBuffer(MaxGithubFileBytes + 1)
+        channel.closedCause?.let { throw it }
+        if (body.size > MaxGithubFileBytes) return@execute null
+        val charset = response.charset() ?: Charsets.UTF_8
+        charset.newDecoder().decode(body).lineSequence()
+            .drop(link.startLine - 1)
+            .take(minOf(link.endLine - link.startLine + 1, MaxEmbedLines))
+            .toList()
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString("\n")
+    }
 
 @Composable
 private fun rememberGithubSnippet(link: GithubCodeLink): String? {
     val httpClient = koinInject<HttpClient>()
     return produceState(initialValue = githubSnippetCache.peek(link.url), link.url) {
         if (value != null) return@produceState
-        value = githubSnippetCache.get(link.url) {
-            httpClient.prepareGet(link.rawUrl).execute { response ->
-                // 다른 사람이 보낸 링크라 아주 큰 파일은 받지 않는다.
-                if ((response.contentLength() ?: 0L) > MaxGithubFileBytes) return@execute null
-                response.bodyAsText().lines()
-                    .drop(link.startLine - 1)
-                    .take(minOf(link.endLine - link.startLine + 1, MaxEmbedLines))
-                    .takeIf { it.isNotEmpty() }
-                    ?.joinToString("\n")
-            }
-        }
+        value = githubSnippetCache.get(link.url) { httpClient.fetchGithubSnippet(link) }
     }.value
 }
 
