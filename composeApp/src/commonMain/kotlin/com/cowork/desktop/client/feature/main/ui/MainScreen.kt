@@ -148,11 +148,13 @@ import com.cowork.desktop.client.domain.model.ThreadStatus
 import com.cowork.desktop.client.domain.model.TimeFormat
 import com.cowork.desktop.client.domain.model.Webhook
 import com.cowork.desktop.client.domain.model.UserStatus
+import com.cowork.desktop.client.domain.model.withoutConfirmedSends
 import com.cowork.desktop.client.feature.main.component.MainComponent
 import com.cowork.desktop.client.feature.main.store.MainStore
 import com.cowork.desktop.client.feature.main.store.MessageEmbedUpdates
 import com.cowork.desktop.client.feature.main.store.withEmbedUpdate
 import com.cowork.desktop.client.data.remote.ChatApi
+import com.cowork.desktop.client.data.remote.newIdempotencyKey
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.ThreadRepository
 import com.cowork.desktop.client.data.repository.UserRepository
@@ -178,6 +180,8 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import java.time.Duration
@@ -288,7 +292,7 @@ fun MainScreen(component: MainComponent) {
                         )
                     } else {
                         key(channelId) {
-                            DirectMessagePane(channelId = channelId, onDismiss = { directMessageChannelId = null })
+                            DirectMessagePane(channelId = channelId, accountId = state.accountId, onDismiss = { directMessageChannelId = null })
                         }
                     }
                 } else {
@@ -1790,16 +1794,21 @@ private fun ThreadDetailDialog(
     val chatRepository = koinInject<ChatRepository>()
     val threadRepository = koinInject<ThreadRepository>()
     val scope = rememberCoroutineScope()
-    var replyDraft by remember(thread.id) { mutableStateOf("") }
+    val replyDraft = remember(thread.id) { ChatDraft() }
     var isSending by remember(thread.id) { mutableStateOf(false) }
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
-    var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
-    var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
+    var threadMessages by remember(thread.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    var hasLoadedReplies by remember(thread.id) { mutableStateOf(false) }
+    val refreshLock = remember(thread.id) { Mutex() }
     val embedUpdates = remember(thread.id) { MessageEmbedUpdates() }
     val canReply = !thread.isArchived && thread.status == ThreadStatus.ACTIVE
     val canManageThread = thread.createdBy == state.accountId || state.canManageChannel(state.selectedChannel?.createdBy)
 
-    suspend fun loadReplies() = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
+    suspend fun refreshReplies() = refreshLock.withLock {
+        val loaded = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
+        threadMessages = threadMessages.withoutConfirmedSends(loaded).filter(ChatMessage::isOptimistic) + loaded
+        hasLoadedReplies = true
+    }
 
     LaunchedEffect(thread.id, component) {
         component.messageEmbedUpdates.collect { update ->
@@ -1809,27 +1818,25 @@ private fun ThreadDetailDialog(
     }
 
     LaunchedEffect(thread.id) {
-        isLoadingReplies = true
         actionError = null
         while (true) {
             runCatching {
-                loadReplies()
+                refreshReplies()
             }.onSuccess {
-                threadMessages = it
                 actionError = null
             }.onFailure { actionError = it.userMessage() }
-            isLoadingReplies = false
             delay(5_000)
         }
     }
 
     fun sendReply() {
-        val content = replyDraft.trim()
-        if (content.isEmpty() || isSending || !canReply) return
+        val content = replyDraft.text.trim()
+        if (content.isEmpty() || isSending || !hasLoadedReplies || !canReply) return
+        val submittedRevision = replyDraft.revision
         isSending = true
         scope.launch {
-            val optimisticId = "optimistic-thread-${System.currentTimeMillis()}"
-            val optimistic = com.cowork.desktop.client.domain.model.ChatMessage(
+            val optimisticId = "optimistic-thread-${newIdempotencyKey()}"
+            val optimistic = ChatMessage(
                 id = optimisticId,
                 teamId = state.selectedTeamId,
                 projectId = state.selectedProjectId,
@@ -1845,6 +1852,7 @@ private fun ThreadDetailDialog(
                 createdAt = null,
                 clientMessageId = optimisticId,
             )
+            threadMessages = listOf(optimistic) + threadMessages
             val result = runCatching {
                 chatRepository.sendMessage(
                     channelId = thread.channelId,
@@ -1857,21 +1865,15 @@ private fun ThreadDetailDialog(
             }
             isSending = false
             if (result.isFailure) {
+                threadMessages = threadMessages.filterNot { it.id == optimisticId }
                 actionError = result.exceptionOrNull()?.userMessage()
                 return@launch
             }
-            replyDraft = ""
-            threadMessages = listOf(optimistic) + threadMessages
+            replyDraft.clearIfUnchanged(submittedRevision)
             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                 delay(waitMillis)
-                val loaded = runCatching {
-                    loadReplies()
-                }.getOrNull() ?: continue
-                val persisted = loaded.any { it.confirms(optimistic) }
-                threadMessages = if (persisted) loaded else {
-                    (listOf(optimistic) + loaded).distinctBy { it.id }
-                }
-                if (persisted) break
+                if (threadMessages.none { it.id == optimisticId }) break
+                runCatching { refreshReplies() }
             }
         }
     }
@@ -1930,7 +1932,7 @@ private fun ThreadDetailDialog(
                 HorizontalDivider()
 
                 // 메시지 목록
-                if (isLoadingReplies) {
+                if (!hasLoadedReplies && actionError == null) {
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.Center,
@@ -1941,7 +1943,8 @@ private fun ThreadDetailDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "이 스레드에 아직 메시지가 없습니다.",
+                            text = if (hasLoadedReplies) "이 스레드에 아직 메시지가 없습니다."
+                            else "답글을 불러오면 전송할 수 있습니다. 잠시 후 다시 시도합니다.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1966,13 +1969,13 @@ private fun ThreadDetailDialog(
                 }
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
                 ChatInput(
-                    value = replyDraft,
-                    onValueChange = { replyDraft = it },
+                    value = replyDraft.text,
+                    onValueChange = replyDraft::edit,
                     onSend = ::sendReply,
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     placeholder = if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…",
                     enabled = canReply,
-                    isSending = isSending,
+                    sendEnabled = hasLoadedReplies && !isSending,
                 )
             }
         }
@@ -2318,7 +2321,7 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
     var isPinnedDialogOpen by remember(state.selectedChannelId) { mutableStateOf(false) }
 
     val isWindowFocused = LocalWindowInfo.current.isWindowFocused
-    val lastMessageId = state.messages.firstOrNull { !it.id.startsWith("optimistic-") }?.id
+    val lastMessageId = state.messages.firstOrNull { !it.isOptimistic }?.id
     LaunchedEffect(state.selectedChannelId, lastMessageId, isWindowFocused) {
         val channelId = state.selectedChannelId ?: return@LaunchedEffect
         if (!isWindowFocused || lastMessageId == null) return@LaunchedEffect
@@ -2785,7 +2788,7 @@ private fun MessageRow(
     state: MainStore.State,
     component: MainComponent,
 ) {
-    val isOptimistic = message.id.startsWith("optimistic-")
+    val isOptimistic = message.isOptimistic
     val isEditing = state.editingMessageId == message.id
     val canEdit = !isOptimistic && state.canEditMessage(message.authorId)
     val canDelete = !isOptimistic && state.canDeleteMessage(message.authorId)

@@ -7,6 +7,7 @@ import com.cowork.desktop.client.domain.model.MeetingNoteTemplate
 import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.TeamRole
 import com.cowork.desktop.client.domain.model.TeamSummary
+import com.cowork.desktop.client.domain.model.withoutConfirmedSends
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -156,6 +157,7 @@ class MainStoreReducerLogicTest {
         assertTrue(received.confirms(optimistic))
         assertFalse(received.copy(authorId = 3).confirms(optimistic))
         assertFalse(received.copy(content = "다음 메시지").confirms(optimistic))
+        assertFalse(received.copy(parentMessageId = "다른 답장").confirms(optimistic))
     }
 
     @Test
@@ -165,6 +167,39 @@ class MainStoreReducerLogicTest {
         val result = state.reduceReceivedMessage(message("m1"))
 
         assertEquals(listOf("m1", "m0"), result.messages.map { it.id })
+    }
+
+    @Test
+    fun replayedUnkeyedMessageDoesNotAcknowledgeANewIdenticalSend() {
+        val first = message("optimistic-1", clientMessageId = "optimistic-1")
+        val second = message("optimistic-2", clientMessageId = "optimistic-2")
+        val state = MainStore.State(selectedChannelId = 10, messages = listOf(second, first, message("old")))
+
+        val replay = state.reduceReceivedMessage(message("old"))
+        assertEquals(state.messages, replay.messages)
+        val acknowledged = replay.reduceReceivedMessage(message("new"))
+        assertEquals(listOf("new", second.id, "old"), acknowledged.messages.map { it.id })
+        assertEquals(acknowledged.messages, acknowledged.reduceReceivedMessage(message("new")).messages)
+    }
+
+    @Test
+    fun pollingAnOldPageKeepsTheIdenticalSendPending() {
+        val pending = message("optimistic-1", clientMessageId = "optimistic-1")
+        val old = message("old")
+        val rows = listOf(pending, old)
+        assertEquals(rows, rows.withoutConfirmedSends(listOf(old, message("older"))))
+        assertEquals(listOf(old), rows.withoutConfirmedSends(listOf(message("new"), old)))
+    }
+
+    @Test
+    fun pageAcknowledgesExactKeysFirstAndUsesEachServerIdOnce() {
+        val first = message("optimistic-1", clientMessageId = "optimistic-1")
+        val second = message("optimistic-2", clientMessageId = "optimistic-2")
+        val third = message("optimistic-3", clientMessageId = "optimistic-3")
+        val rows = listOf(third, second, first)
+        val unkeyed = message("new")
+        val keyed = message("saved-first", clientMessageId = first.clientMessageId)
+        assertEquals(listOf(third), rows.withoutConfirmedSends(listOf(unkeyed, keyed, unkeyed)))
     }
 
     @Test
