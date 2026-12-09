@@ -1,5 +1,6 @@
 package com.cowork.desktop.client.feature.main.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,10 +9,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,10 +30,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.remote.ChatApi
@@ -54,6 +61,7 @@ internal fun DirectMessagePane(
     val windowInfo = LocalWindowInfo.current
     var messages by remember(channelId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
     var otherUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
+    var showProfile by remember(channelId) { mutableStateOf(false) }
     var currentUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
     var draft by remember(channelId) { mutableStateOf("") }
     var isLoading by remember(channelId) { mutableStateOf(true) }
@@ -164,13 +172,22 @@ internal fun DirectMessagePane(
 
     val peerName = otherUser?.directoryName()
     Column(Modifier.fillMaxSize()) {
-        Text(
-            text = peerName ?: "다이렉트 메시지",
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            otherUser?.let { DirectoryAvatar(it, size = 24) }
+            Text(
+                text = peerName ?: "다이렉트 메시지",
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (otherUser != null) {
+                IconToggleButton(checked = showProfile, onCheckedChange = { showProfile = it }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.AccountCircle, if (showProfile) "상대 프로필 닫기" else "상대 프로필 열기", Modifier.size(20.dp))
+                }
+            }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(16.dp)) {
@@ -178,7 +195,9 @@ internal fun DirectMessagePane(
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         isLoading -> CircularProgressIndicator()
-                        messages.isEmpty() -> Text("첫 메시지를 보내 대화를 시작하세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        messages.isEmpty() -> WorkspaceEmptyState(
+                            Icons.Rounded.ChatBubbleOutline, "아직 메시지가 없습니다", "첫 메시지를 보내 대화를 시작하세요.",
+                        )
                         else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = true) {
                             itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
                                 val author = if (message.authorId == currentUser?.id) currentUser else otherUser?.takeIf { it.id == message.authorId }
@@ -226,7 +245,7 @@ internal fun DirectMessagePane(
                     isSending = isSending,
                 )
             }
-            otherUser?.let { peer ->
+            if (showProfile) otherUser?.let { peer ->
                 DirectMessageProfilePanel(
                     peer,
                     Modifier.width(252.dp).fillMaxHeight().padding(top = 8.dp, end = 8.dp, bottom = 8.dp),
