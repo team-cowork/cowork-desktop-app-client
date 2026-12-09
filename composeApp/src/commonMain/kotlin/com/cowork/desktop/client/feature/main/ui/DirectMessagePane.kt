@@ -16,7 +16,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -223,13 +222,8 @@ internal fun DirectMessagePane(
                     onValueChange = { draft = it },
                     onSend = ::sendMessage,
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = peerName?.let { "@${it}에게 메세지 보내기" } ?: "메세지 보내기",
-                    trailingIcon = {
-                        TextButton(
-                            onClick = ::sendMessage,
-                            enabled = draft.isNotBlank() && !isSending,
-                        ) { Text("전송") }
-                    },
+                    placeholder = peerName?.let { "@${it}에게 메시지 보내기" } ?: "메시지 보내기",
+                    isSending = isSending,
                 )
             }
             otherUser?.let { peer ->

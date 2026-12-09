@@ -50,7 +50,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -2075,12 +2074,7 @@ private fun ThreadDetailDialog(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     placeholder = if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…",
                     enabled = canReply,
-                    trailingIcon = {
-                        TextButton(
-                            onClick = ::sendReply,
-                            enabled = canReply && replyDraft.isNotBlank() && !isSending,
-                        ) { Text("전송") }
-                    },
+                    isSending = isSending,
                 )
             }
         }
@@ -2491,14 +2485,6 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
         onSend = component::onSendChatMessage,
         modifier = Modifier.fillMaxWidth(),
         placeholder = "메시지 입력...",
-        trailingIcon = {
-            IconButton(
-                onClick = component::onSendChatMessage,
-                enabled = state.chatDraft.isNotBlank(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "전송")
-            }
-        },
     )
 
 
