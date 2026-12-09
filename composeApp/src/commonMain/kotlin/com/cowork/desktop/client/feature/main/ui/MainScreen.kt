@@ -1790,7 +1790,7 @@ private fun ThreadDetailDialog(
     val chatRepository = koinInject<ChatRepository>()
     val threadRepository = koinInject<ThreadRepository>()
     val scope = rememberCoroutineScope()
-    var replyDraft by remember(thread.id) { mutableStateOf("") }
+    val replyDraft = remember(thread.id) { ChatDraft() }
     var isSending by remember(thread.id) { mutableStateOf(false) }
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
     var threadMessages by remember(thread.id) { mutableStateOf<List<com.cowork.desktop.client.domain.model.ChatMessage>>(emptyList()) }
@@ -1824,8 +1824,9 @@ private fun ThreadDetailDialog(
     }
 
     fun sendReply() {
-        val content = replyDraft.trim()
+        val content = replyDraft.text.trim()
         if (content.isEmpty() || isSending || !canReply) return
+        val submittedRevision = replyDraft.revision
         isSending = true
         scope.launch {
             val optimisticId = "optimistic-thread-${System.currentTimeMillis()}"
@@ -1860,7 +1861,7 @@ private fun ThreadDetailDialog(
                 actionError = result.exceptionOrNull()?.userMessage()
                 return@launch
             }
-            replyDraft = ""
+            replyDraft.clearIfUnchanged(submittedRevision)
             threadMessages = listOf(optimistic) + threadMessages
             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                 delay(waitMillis)
@@ -1966,8 +1967,8 @@ private fun ThreadDetailDialog(
                 }
                 actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) }
                 ChatInput(
-                    value = replyDraft,
-                    onValueChange = { replyDraft = it },
+                    value = replyDraft.text,
+                    onValueChange = replyDraft::edit,
                     onSend = ::sendReply,
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     placeholder = if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…",

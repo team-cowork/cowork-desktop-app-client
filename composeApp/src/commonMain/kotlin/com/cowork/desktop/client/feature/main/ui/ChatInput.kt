@@ -33,6 +33,22 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 
+internal class ChatDraft {
+    var text by mutableStateOf("")
+        private set
+    var revision = 0L
+        private set
+
+    fun edit(value: String) {
+        text = value
+        revision++
+    }
+
+    fun clearIfUnchanged(submittedRevision: Long) {
+        if (revision == submittedRevision) edit("")
+    }
+}
+
 @Composable
 internal fun ChatInput(
     value: String,

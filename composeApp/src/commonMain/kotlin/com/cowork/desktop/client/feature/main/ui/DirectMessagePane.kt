@@ -67,7 +67,7 @@ internal fun DirectMessagePane(
     var otherUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
     var showProfile by remember(channelId) { mutableStateOf(false) }
     var currentUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
-    var draft by remember(channelId) { mutableStateOf("") }
+    val draft = remember(channelId) { ChatDraft() }
     var canRead by remember(channelId) { mutableStateOf(false) }
     var firstPageError by remember(channelId) { mutableStateOf<String?>(null) }
     var openAttempt by remember(channelId) { mutableIntStateOf(0) }
@@ -134,8 +134,9 @@ internal fun DirectMessagePane(
     }
 
     fun sendMessage() {
-        val content = draft.trim()
+        val content = draft.text.trim()
         if (!canRead || content.isEmpty() || isSending) return
+        val submittedRevision = draft.revision
         isSending = true
         scope.launch {
             error = null
@@ -168,7 +169,7 @@ internal fun DirectMessagePane(
                 error = result.exceptionOrNull()?.userMessage()
                 return@launch
             }
-            draft = ""
+            draft.clearIfUnchanged(submittedRevision)
             messages = listOf(optimistic) + messages
 
             // 서버는 Kafka 큐 등록 직후 응답하므로 저장 완료까지 짧게 재조회한다.
@@ -262,8 +263,8 @@ internal fun DirectMessagePane(
                 }
                 Spacer(Modifier.height(12.dp))
                 ChatInput(
-                    value = draft,
-                    onValueChange = { draft = it },
+                    value = draft.text,
+                    onValueChange = draft::edit,
                     onSend = ::sendMessage,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = canRead,
