@@ -271,7 +271,7 @@ internal fun DirectMessagePane(
                     modifier = Modifier.fillMaxWidth(),
                     enabled = canRead,
                     placeholder = peerName?.let { "@${it}에게 메시지 보내기" } ?: "메시지 보내기",
-                    isSending = isSending,
+                    sendEnabled = !isSending,
                 )
             }
             if (showProfile) otherUser?.let { peer ->

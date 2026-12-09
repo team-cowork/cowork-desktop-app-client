@@ -57,11 +57,11 @@ internal fun ChatInput(
     placeholder: String,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    isSending: Boolean = false,
+    sendEnabled: Boolean = true,
 ) {
     var edit by remember { mutableStateOf(TextFieldValue(value)) }
     val field = if (edit.text == value) edit else TextFieldValue(value, TextRange(value.length))
-    val canSend = enabled && !isSending && value.isNotBlank()
+    val canSend = enabled && sendEnabled && value.isNotBlank()
 
     fun update(next: TextFieldValue) {
         edit = next

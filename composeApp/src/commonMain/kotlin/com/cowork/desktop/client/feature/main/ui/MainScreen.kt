@@ -1798,7 +1798,7 @@ private fun ThreadDetailDialog(
     var isSending by remember(thread.id) { mutableStateOf(false) }
     var actionError by remember(thread.id) { mutableStateOf<String?>(null) }
     var threadMessages by remember(thread.id) { mutableStateOf<List<ChatMessage>>(emptyList()) }
-    var isLoadingReplies by remember(thread.id) { mutableStateOf(true) }
+    var hasLoadedReplies by remember(thread.id) { mutableStateOf(false) }
     val refreshLock = remember(thread.id) { Mutex() }
     val embedUpdates = remember(thread.id) { MessageEmbedUpdates() }
     val canReply = !thread.isArchived && thread.status == ThreadStatus.ACTIVE
@@ -1807,7 +1807,7 @@ private fun ThreadDetailDialog(
     suspend fun refreshReplies() = refreshLock.withLock {
         val loaded = embedUpdates.load { loadThreadReplies(chatRepository, thread.channelId, thread.id) }
         threadMessages = threadMessages.withoutConfirmedSends(loaded).filter(ChatMessage::isOptimistic) + loaded
-        isLoadingReplies = false
+        hasLoadedReplies = true
     }
 
     LaunchedEffect(thread.id, component) {
@@ -1818,7 +1818,6 @@ private fun ThreadDetailDialog(
     }
 
     LaunchedEffect(thread.id) {
-        isLoadingReplies = true
         actionError = null
         while (true) {
             runCatching {
@@ -1832,7 +1831,7 @@ private fun ThreadDetailDialog(
 
     fun sendReply() {
         val content = replyDraft.text.trim()
-        if (content.isEmpty() || isSending || isLoadingReplies || !canReply) return
+        if (content.isEmpty() || isSending || !hasLoadedReplies || !canReply) return
         val submittedRevision = replyDraft.revision
         isSending = true
         scope.launch {
@@ -1933,7 +1932,7 @@ private fun ThreadDetailDialog(
                 HorizontalDivider()
 
                 // 메시지 목록
-                if (isLoadingReplies) {
+                if (!hasLoadedReplies && actionError == null) {
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         contentAlignment = Alignment.Center,
@@ -1944,7 +1943,8 @@ private fun ThreadDetailDialog(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "이 스레드에 아직 메시지가 없습니다.",
+                            text = if (hasLoadedReplies) "이 스레드에 아직 메시지가 없습니다."
+                            else "답글을 불러오면 전송할 수 있습니다. 잠시 후 다시 시도합니다.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1975,7 +1975,7 @@ private fun ThreadDetailDialog(
                     modifier = Modifier.fillMaxWidth().padding(14.dp),
                     placeholder = if (thread.status == ThreadStatus.PENDING) "스레드 준비 중…" else "스레드에 답글…",
                     enabled = canReply,
-                    isSending = isSending || isLoadingReplies,
+                    sendEnabled = hasLoadedReplies && !isSending,
                 )
             }
         }

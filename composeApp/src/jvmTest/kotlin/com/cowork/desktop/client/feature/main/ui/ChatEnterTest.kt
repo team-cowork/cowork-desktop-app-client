@@ -33,7 +33,7 @@ class ChatEnterTest {
                     draft = ""
                 },
                 placeholder = "",
-                isSending = isSending,
+                sendEnabled = !isSending,
                 modifier = Modifier.focusRequester(focus),
             )
         }.use { scene ->
