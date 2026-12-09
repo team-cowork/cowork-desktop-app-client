@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.domain.model.ChatEmbed
+import com.cowork.desktop.client.util.fetchPreviewImage
+import io.ktor.client.HttpClient
 import org.koin.compose.koinInject
 import java.net.URI
 
@@ -71,8 +72,10 @@ internal fun MessageEmbedCard(embed: ChatEmbed) {
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         val imageUrl = remember(embed.imageUrl) { embed.imageUrl?.asPreviewWebUrl() }
-        if (imageUrl != null) key(imageUrl) {
-            rememberRemoteImageBitmap(imageUrl, koinInject())?.let { image ->
+        if (imageUrl != null) {
+            val httpClient = koinInject<HttpClient>()
+            // 같은 URL의 아바타가 캐시에 있어도 카드 이미지의 크기 제한을 적용한다.
+            rememberCachedImageBitmap("preview:$imageUrl") { httpClient.fetchPreviewImage(imageUrl) }?.let { image ->
                 Image(
                     bitmap = image,
                     contentDescription = null,
