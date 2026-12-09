@@ -38,12 +38,14 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.data.remote.ChatApi
+import com.cowork.desktop.client.data.remote.newIdempotencyKey
 import com.cowork.desktop.client.data.repository.ChannelRepository
 import com.cowork.desktop.client.data.repository.ChatRepository
 import com.cowork.desktop.client.data.repository.UserRepository
 import com.cowork.desktop.client.domain.model.ChatMessage
 import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.UserProfile
+import com.cowork.desktop.client.domain.model.withoutConfirmedSends
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.plugins.ServerResponseException
 import io.ktor.http.HttpStatusCode
@@ -51,11 +53,14 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.compose.koinInject
 
 @Composable
 internal fun DirectMessagePane(
     channelId: Long,
+    accountId: Long?,
     onDismiss: () -> Unit,
     chatRepository: ChatRepository = koinInject(),
     userRepository: UserRepository = koinInject(),
@@ -64,6 +69,7 @@ internal fun DirectMessagePane(
     val scope = rememberCoroutineScope()
     val windowInfo = LocalWindowInfo.current
     var messages by remember(channelId) { mutableStateOf<List<ChatMessage>>(emptyList()) }
+    val refreshLock = remember(channelId) { Mutex() }
     var otherUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
     var showProfile by remember(channelId) { mutableStateOf(false) }
     var currentUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
@@ -111,22 +117,24 @@ internal fun DirectMessagePane(
         if (!peerLoaded) error = "대화 상대 정보를 불러오지 못했습니다."
     }
 
+    suspend fun refreshMessages() = refreshLock.withLock {
+        val loaded = chatRepository.getMessages(channelId)
+        val (pending, history) = messages.withoutConfirmedSends(loaded).partition(ChatMessage::isOptimistic)
+        messages = pending + (loaded + history).distinctBy(ChatMessage::id)
+        loaded
+    }
+
     LaunchedEffect(channelId, canRead) {
         if (!canRead) return@LaunchedEffect
         while (true) {
             delay(3_000)
-            val result = runCatching { chatRepository.getMessages(channelId) }
+            val result = runCatching { refreshMessages() }
             // DM 권한이 회수되면 이후 조회는 계속 403이므로 창을 닫아 폴링을 끝낸다.
             if ((result.exceptionOrNull() as? ClientRequestException)?.response?.status == HttpStatusCode.Forbidden) {
                 onDismiss()
                 break
             }
             val loaded = result.getOrNull() ?: continue
-            val pending = messages.filter { it.id.startsWith("optimistic-dm-") }.filterNot { optimistic ->
-                loaded.any { it.confirms(optimistic) }
-            }
-            val persistedHistory = messages.filterNot { it.id.startsWith("optimistic-dm-") }
-            messages = (pending + loaded + persistedHistory).distinctBy(ChatMessage::id)
             if (windowInfo.isWindowFocused) {
                 loaded.firstOrNull()?.id?.let { runCatching { chatRepository.markChannelRead(channelId, it) } }
             }
@@ -140,13 +148,13 @@ internal fun DirectMessagePane(
         isSending = true
         scope.launch {
             error = null
-            val optimisticId = "optimistic-dm-${System.currentTimeMillis()}"
+            val optimisticId = "optimistic-dm-${newIdempotencyKey()}"
             val optimistic = ChatMessage(
                 id = optimisticId,
                 teamId = null,
                 projectId = null,
                 channelId = channelId,
-                authorId = currentUser?.id ?: -1,
+                authorId = currentUser?.id ?: accountId ?: -1,
                 content = content,
                 parentMessageId = null,
                 type = MessageType.Text,
@@ -156,6 +164,7 @@ internal fun DirectMessagePane(
                 createdAt = null,
                 clientMessageId = optimisticId,
             )
+            messages = listOf(optimistic) + messages
             val result = runCatching {
                 chatRepository.sendMessage(
                     channelId = channelId,
@@ -166,24 +175,17 @@ internal fun DirectMessagePane(
             }
             isSending = false
             if (result.isFailure) {
+                messages = messages.filterNot { it.id == optimisticId }
                 error = result.exceptionOrNull()?.userMessage()
                 return@launch
             }
             draft.clearIfUnchanged(submittedRevision)
-            messages = listOf(optimistic) + messages
 
             // 서버는 Kafka 큐 등록 직후 응답하므로 저장 완료까지 짧게 재조회한다.
             for (waitMillis in listOf(500L, 1_000L, 2_000L)) {
                 delay(waitMillis)
-                val loaded = runCatching { chatRepository.getMessages(channelId) }.getOrNull() ?: continue
-                val persisted = loaded.any { it.confirms(optimistic) }
-                val existingWithoutOptimistic = messages.filterNot { it.id == optimisticId }
-                messages = if (persisted) {
-                    (loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)
-                } else {
-                    (listOf(optimistic) + loaded + existingWithoutOptimistic).distinctBy(ChatMessage::id)
-                }
-                if (persisted) break
+                if (messages.none { it.id == optimisticId }) break
+                runCatching { refreshMessages() }
             }
         }
     }
@@ -232,7 +234,7 @@ internal fun DirectMessagePane(
                                     displayName = author?.let { it.nickname ?: it.name } ?: authorLabel(message.authorId, message.webhook),
                                     avatarUrl = message.webhook?.avatarUrl ?: author?.profileImageUrl,
                                     createdAt = message.createdAt,
-                                    modifier = Modifier.alpha(if (message.id.startsWith("optimistic-")) 0.55f else 1f),
+                                    modifier = Modifier.alpha(if (message.isOptimistic) 0.55f else 1f),
                                 ) {
                                     MessageContent(message)
                                 }

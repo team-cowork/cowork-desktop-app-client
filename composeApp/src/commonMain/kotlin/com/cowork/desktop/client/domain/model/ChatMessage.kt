@@ -28,9 +28,31 @@ data class ChatMessage(
     val threadId: Long? = null,
     val embeds: List<ChatEmbed> = emptyList(),
 ) {
+    internal val isOptimistic: Boolean get() = id.startsWith("optimistic-")
+
     internal fun confirms(optimistic: ChatMessage): Boolean =
         if (clientMessageId != null) clientMessageId == optimistic.clientMessageId
-        else authorId == optimistic.authorId && content == optimistic.content
+        else channelId == optimistic.channelId && threadId == optimistic.threadId &&
+            parentMessageId == optimistic.parentMessageId && type == optimistic.type &&
+            authorId == optimistic.authorId && content == optimistic.content
+}
+
+/** 목록은 최신순이다. 키가 없는 새 메시지는 대기 중인 전송과 하나씩 대응한다. */
+internal fun List<ChatMessage>.withoutConfirmedSends(received: List<ChatMessage>): List<ChatMessage> {
+    val pending = filter(ChatMessage::isOptimistic).toMutableList()
+    if (pending.isEmpty()) return this
+
+    val knownIds = mapTo(hashSetOf(), ChatMessage::id)
+    val oldestKnownId = lastOrNull { !it.isOptimistic }?.id
+    val keyed = received.filter { it.clientMessageId != null }
+    val newUnkeyed = received.takeWhile { it.id != oldestKnownId }
+        .filter { it.clientMessageId == null && it.id !in knownIds }
+    val confirmed = mutableSetOf<String>()
+    for (saved in (keyed + newUnkeyed).distinctBy(ChatMessage::id)) {
+        val index = pending.indexOfLast(saved::confirms)
+        if (index >= 0) confirmed += pending.removeAt(index).id
+    }
+    return if (confirmed.isEmpty()) this else filterNot { it.id in confirmed }
 }
 
 @Serializable
