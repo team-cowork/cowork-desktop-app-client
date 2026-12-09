@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,6 +40,7 @@ import com.cowork.desktop.client.domain.model.MessageType
 import com.cowork.desktop.client.domain.model.UserProfile
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -57,23 +59,38 @@ internal fun DirectMessagePane(
     var otherUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
     var currentUser by remember(channelId) { mutableStateOf<UserProfile?>(null) }
     var draft by remember(channelId) { mutableStateOf("") }
-    var isLoading by remember(channelId) { mutableStateOf(true) }
+    var canRead by remember(channelId) { mutableStateOf(false) }
+    var firstPageError by remember(channelId) { mutableStateOf<String?>(null) }
+    var openAttempt by remember(channelId) { mutableIntStateOf(0) }
     var isSending by remember(channelId) { mutableStateOf(false) }
     var isLoadingMore by remember(channelId) { mutableStateOf(false) }
     var hasMore by remember(channelId) { mutableStateOf(false) }
     var error by remember(channelId) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(channelId) {
-        isLoading = true
-        error = null
-        runCatching {
-            messages = chatRepository.getMessages(channelId)
-            hasMore = messages.size == ChatApi.MESSAGE_PAGE_SIZE
-            if (windowInfo.isWindowFocused) {
-                messages.firstOrNull()?.id?.let { chatRepository.markChannelRead(channelId, it) }
+    LaunchedEffect(channelId, openAttempt) {
+        firstPageError = null
+        while (true) {
+            try {
+                messages = fetchFirstDmPage { chatRepository.getMessages(channelId) }
+                break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if ((e as? ClientRequestException)?.response?.status == HttpStatusCode.Forbidden) {
+                    firstPageError = "이 대화의 메시지를 읽을 권한이 없습니다."
+                    return@LaunchedEffect
+                }
+                firstPageError = "메시지를 불러오지 못했습니다."
+                delay(3_000)
             }
-        }.onFailure { error = it.userMessage() }
-        isLoading = false
+        }
+        hasMore = messages.size == ChatApi.MESSAGE_PAGE_SIZE
+        canRead = true
+        if (windowInfo.isWindowFocused) {
+            messages.firstOrNull()?.id?.let { id ->
+                runCatching { chatRepository.markChannelRead(channelId, id) }.onFailure { error = it.userMessage() }
+            }
+        }
     }
 
     LaunchedEffect(channelId, userRepository, channelRepository) {
@@ -88,7 +105,8 @@ internal fun DirectMessagePane(
         if (!peerLoaded) error = "대화 상대 정보를 불러오지 못했습니다."
     }
 
-    LaunchedEffect(channelId) {
+    LaunchedEffect(channelId, canRead) {
+        if (!canRead) return@LaunchedEffect
         while (true) {
             delay(3_000)
             val result = runCatching { chatRepository.getMessages(channelId) }
@@ -111,7 +129,7 @@ internal fun DirectMessagePane(
 
     fun sendMessage() {
         val content = draft.trim()
-        if (content.isEmpty() || isSending) return
+        if (!canRead || content.isEmpty() || isSending) return
         isSending = true
         scope.launch {
             error = null
@@ -178,7 +196,15 @@ internal fun DirectMessagePane(
                 error?.let { ManagementError(it) }
                 Column(Modifier.weight(1f).fillMaxWidth()) {
                     when {
-                        isLoading -> CircularProgressIndicator()
+                        !canRead -> {
+                            val message = firstPageError
+                            if (message == null) {
+                                CircularProgressIndicator()
+                            } else {
+                                ManagementError(message)
+                                OutlinedButton(onClick = { openAttempt++ }) { Text("다시 시도") }
+                            }
+                        }
                         messages.isEmpty() -> Text("첫 메시지를 보내 대화를 시작하세요.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = true) {
                             itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
@@ -223,11 +249,12 @@ internal fun DirectMessagePane(
                     onValueChange = { draft = it },
                     onSend = ::sendMessage,
                     modifier = Modifier.fillMaxWidth(),
+                    enabled = canRead,
                     placeholder = peerName?.let { "@${it}에게 메세지 보내기" } ?: "메세지 보내기",
                     trailingIcon = {
                         TextButton(
                             onClick = ::sendMessage,
-                            enabled = draft.isNotBlank() && !isSending,
+                            enabled = canRead && draft.isNotBlank() && !isSending,
                         ) { Text("전송") }
                     },
                 )
@@ -240,4 +267,17 @@ internal fun DirectMessagePane(
             }
         }
     }
+}
+
+internal suspend fun fetchFirstDmPage(fetch: suspend () -> List<ChatMessage>): List<ChatMessage> {
+    // 새 DM의 참여자 정보가 채팅 서버에 반영되기 전에 첫 조회가 거부될 수 있다.
+    for (waitMillis in listOf(1_000L, 2_000L, 4_000L)) {
+        try {
+            return fetch()
+        } catch (e: ClientRequestException) {
+            if (e.response.status != HttpStatusCode.Forbidden) throw e
+            delay(waitMillis)
+        }
+    }
+    return fetch()
 }
