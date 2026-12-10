@@ -15,21 +15,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.cowork.desktop.client.ui.component.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.cowork.desktop.client.ui.component.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.cowork.desktop.client.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +67,8 @@ import com.cowork.desktop.client.domain.model.UserProfile
 import com.cowork.desktop.client.util.pickImageBytes
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.theme.CoworkNotch
+import com.cowork.desktop.client.ui.theme.CoworkColors
 
 private enum class TeamManagementTab(val label: String) {
     General("일반"),
@@ -409,7 +410,7 @@ private fun TeamMembersPanel(
     Spacer(Modifier.height(16.dp))
     members.forEach { member ->
         val profile = profiles[member.userId]
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(12.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = CoworkNotch.sm) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -475,7 +476,7 @@ private fun TeamInvitesPanel(
     Spacer(Modifier.height(16.dp))
     if (invites.isEmpty()) Text("활성 초대 링크가 없습니다.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     invites.forEach { invite ->
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(10.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = CoworkNotch.sm) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(invite.inviteCode, fontWeight = FontWeight.SemiBold)
@@ -546,9 +547,9 @@ private fun TeamRolesPanel(
     }
     Spacer(Modifier.height(16.dp))
     roles.forEach { role ->
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(10.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = CoworkNotch.sm) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).background(parseRoleColor(role.colorHex), RoundedCornerShape(3.dp)))
+                Box(Modifier.size(12.dp).background(parseRoleColor(role.colorHex), CoworkNotch.sm))
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(role.name, fontWeight = FontWeight.SemiBold)
@@ -808,7 +809,7 @@ private fun ChannelMembersPanel(members: List<ChannelMember>, profiles: Map<Long
     Spacer(Modifier.height(16.dp))
     members.forEach { member ->
         val profile = profiles[member.userId]
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = RoundedCornerShape(10.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = CoworkNotch.sm) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
                 Text("ID ${member.userId}", style = MaterialTheme.typography.bodySmall)
@@ -829,7 +830,7 @@ internal fun ManagementDialogShell(
         Surface(
             modifier = Modifier.fillMaxWidth().heightIn(min = 520.dp, max = 760.dp),
             color = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(18.dp),
+            shape = CoworkNotch.sm,
             tonalElevation = 8.dp,
         ) {
             Column {
@@ -857,7 +858,7 @@ internal fun ManagementTabButton(label: String, selected: Boolean, onClick: () -
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        shape = RoundedCornerShape(8.dp),
+        shape = CoworkNotch.sm,
     ) {
         Text(label, Modifier.padding(horizontal = 12.dp, vertical = 9.dp), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
@@ -871,7 +872,7 @@ internal fun PanelTitle(text: String) {
 
 @Composable
 internal fun ManagementError(message: String) {
-    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = CoworkNotch.sm, modifier = Modifier.fillMaxWidth()) {
         Text(message, Modifier.padding(10.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
     }
     Spacer(Modifier.height(12.dp))
@@ -897,7 +898,7 @@ private fun TeamInviteDuration.managementLabel(): String = when (this) {
 private fun parseRoleColor(value: String): Color = runCatching {
     val normalized = value.removePrefix("#")
     Color(0xFF000000L or normalized.toLong(16))
-}.getOrDefault(Color(0xFF5865F2))
+}.getOrDefault(CoworkColors.Bear500)
 
 internal fun fallbackProfile(userId: Long) = UserProfile(
     id = userId,

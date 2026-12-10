@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import com.cowork.desktop.client.ui.component.keycap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -32,6 +34,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.cowork.desktop.client.ui.icon.PixelIcons
 
 internal class ChatDraft {
     var text by mutableStateOf("")
@@ -88,20 +91,27 @@ internal fun ChatInput(
         },
         placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
         enabled = enabled,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = MaterialTheme.shapes.small,
         textStyle = MaterialTheme.typography.bodyMedium,
         colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = MaterialTheme.colorScheme.surface,
             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
         ),
         maxLines = 5,
         trailingIcon = {
+            // 디자인 시스템 IconButton S(36, 아이콘 16) 채움 + 키캡 띠
+            val shape = MaterialTheme.shapes.small
+            val source = remember { MutableInteractionSource() }
             FilledIconButton(
-                onClick = onSend, enabled = canSend, shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.padding(end = 10.dp).size(40.dp),
+                onClick = onSend, enabled = canSend, shape = shape,
+                modifier = Modifier.padding(end = 8.dp).size(36.dp).keycap(shape, canSend, source),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                ),
+                interactionSource = source,
             ) {
-                Icon(Icons.AutoMirrored.Rounded.Send, "전송", Modifier.size(18.dp))
+                Icon(PixelIcons.Send, "전송", Modifier.size(16.dp))
             }
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

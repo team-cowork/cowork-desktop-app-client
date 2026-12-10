@@ -5,88 +5,96 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 
-// ── Light color scheme ────────────────────────────────────────────────────────
+// cowork-design-system v0.2.0 tokens/semantic.light.json
+// tertiary는 디자인 시스템에서 삭제됐다. Material 기본 보라가 새지 않게 secondary와 같은 값을 둔다.
+// surfaceTint를 surface와 같은 색으로 두어 tonalElevation이 면을 물들이지 않게 한다. 깊이는 그림자로만 표현한다.
+// (Transparent는 안 된다: Material이 알파를 elevation 값으로 덮어써 검정이 섞인다.)
 private val CoworkLightColorScheme = lightColorScheme(
-    primary              = CoworkColors.Red500,
-    onPrimary            = Color.White,
-    primaryContainer     = CoworkColors.Red50,
-    onPrimaryContainer   = CoworkColors.Red900,
+    primary                 = CoworkColors.Red500,
+    onPrimary               = CoworkColors.White,
+    primaryContainer        = CoworkColors.Red50,
+    onPrimaryContainer      = CoworkColors.Red700,
 
-    secondary            = CoworkColors.Red700,
-    onSecondary          = Color.White,
-    secondaryContainer   = CoworkColors.Red100,
-    onSecondaryContainer = CoworkColors.Red900,
+    secondary               = CoworkColors.Bear600,
+    onSecondary             = CoworkColors.White,
+    secondaryContainer      = CoworkColors.Bear50,
+    onSecondaryContainer    = CoworkColors.Bear700,
 
-    tertiary             = CoworkColors.Blue500,
-    onTertiary           = Color.White,
-    tertiaryContainer    = CoworkColors.Blue50,
-    onTertiaryContainer  = CoworkColors.Blue900,
+    tertiary                = CoworkColors.Bear600,
+    onTertiary              = CoworkColors.White,
+    tertiaryContainer       = CoworkColors.Bear50,
+    onTertiaryContainer     = CoworkColors.Bear700,
 
-    background           = CoworkColors.Neutral50,
-    onBackground         = Color(0xFF060607),
+    background              = CoworkColors.Neutral50,
+    onBackground            = CoworkColors.Ink,
 
-    surface              = Color.White,
-    onSurface            = Color(0xFF060607),
-    surfaceVariant       = CoworkColors.Neutral100,
-    onSurfaceVariant     = CoworkColors.Neutral500,
-    surfaceContainer     = CoworkColors.Neutral50,
-    surfaceContainerLow  = Color.White,
-    surfaceContainerHigh = CoworkColors.Neutral100,
+    surface                 = CoworkColors.White,
+    onSurface               = CoworkColors.Ink,
+    surfaceVariant          = CoworkColors.Neutral100,
+    onSurfaceVariant        = CoworkColors.Neutral600,
+    surfaceTint             = CoworkColors.White,
+    surfaceContainerLowest  = CoworkColors.White,
+    surfaceContainerLow     = CoworkColors.White,
+    surfaceContainer        = CoworkColors.Neutral50,
+    surfaceContainerHigh    = CoworkColors.Neutral100,
+    surfaceContainerHighest = CoworkColors.Neutral100,
 
-    outline              = CoworkColors.Neutral200,
-    outlineVariant       = CoworkColors.Neutral100,
+    outline                 = CoworkColors.Neutral200,
+    outlineVariant          = CoworkColors.Neutral150,
 
-    error                = CoworkColors.Red700,
-    onError              = Color.White,
-    errorContainer       = CoworkColors.Red50,
-    onErrorContainer     = CoworkColors.Red900,
+    error                   = CoworkColors.Red700,
+    onError                 = CoworkColors.White,
+    errorContainer          = CoworkColors.Red50,
+    onErrorContainer        = CoworkColors.Red800,
 
-    inverseSurface       = CoworkColors.Neutral800,
-    inverseOnSurface     = CoworkColors.Neutral100,
-    inversePrimary       = CoworkColors.Red300,
+    inverseSurface          = CoworkColors.Neutral900,
+    inverseOnSurface        = CoworkColors.Fog,
+    inversePrimary          = CoworkColors.Red300,
 )
 
-// ── Dark color scheme (Discord-style neutral surfaces) ────────────────────────
+// cowork-design-system v0.2.0 tokens/semantic.dark.json
 private val CoworkDarkColorScheme = darkColorScheme(
-    primary              = CoworkColors.Red400,
-    onPrimary            = Color.White,
-    primaryContainer     = CoworkColors.Red900,
-    onPrimaryContainer   = CoworkColors.Red100,
+    primary                 = CoworkColors.Red500,
+    onPrimary               = CoworkColors.White,
+    primaryContainer        = CoworkColors.Red950,
+    onPrimaryContainer      = CoworkColors.Red200,
 
-    secondary            = CoworkColors.Red300,
-    onSecondary          = CoworkColors.Red900,
-    secondaryContainer   = CoworkColors.Red800,
-    onSecondaryContainer = CoworkColors.Red50,
+    secondary               = CoworkColors.Bear300,
+    onSecondary             = CoworkColors.Bear950,
+    secondaryContainer      = CoworkColors.Bear900,
+    onSecondaryContainer    = CoworkColors.Bear200,
 
-    tertiary             = CoworkColors.Blue300,
-    onTertiary           = CoworkColors.Blue900,
-    tertiaryContainer    = CoworkColors.Blue900,
-    onTertiaryContainer  = CoworkColors.Blue100,
+    tertiary                = CoworkColors.Bear300,
+    onTertiary              = CoworkColors.Bear950,
+    tertiaryContainer       = CoworkColors.Bear900,
+    onTertiaryContainer     = CoworkColors.Bear200,
 
-    background           = CoworkColors.Neutral850,
-    onBackground         = Color(0xFFDBDEE1),
+    background              = CoworkColors.Neutral900,
+    onBackground            = CoworkColors.Fog,
 
-    surface              = CoworkColors.Neutral800,
-    onSurface            = Color(0xFFDBDEE1),
-    surfaceVariant       = CoworkColors.Neutral700,
-    onSurfaceVariant     = CoworkColors.Neutral300,
-    surfaceContainer     = CoworkColors.Neutral750,
-    surfaceContainerLow  = CoworkColors.Neutral800,
-    surfaceContainerHigh = CoworkColors.Neutral700,
+    surface                 = CoworkColors.Neutral800,
+    onSurface               = CoworkColors.Fog,
+    surfaceVariant          = CoworkColors.Neutral750,
+    onSurfaceVariant        = CoworkColors.Neutral300,
+    surfaceTint             = CoworkColors.Neutral800,
+    surfaceContainerLowest  = CoworkColors.Neutral900,
+    surfaceContainerLow     = CoworkColors.Neutral800,
+    surfaceContainer        = CoworkColors.Neutral850,
+    surfaceContainerHigh    = CoworkColors.Neutral750,
+    surfaceContainerHighest = CoworkColors.Neutral750,
 
-    outline              = CoworkColors.Neutral600,
-    outlineVariant       = CoworkColors.Neutral700,
+    outline                 = CoworkColors.Neutral700,
+    outlineVariant          = CoworkColors.Neutral750,
 
-    error                = CoworkColors.Red400,
-    onError              = Color.White,
-    errorContainer       = CoworkColors.Red900,
-    onErrorContainer     = CoworkColors.Red100,
+    error                   = CoworkColors.Red400,
+    onError                 = CoworkColors.Neutral950,
+    errorContainer          = CoworkColors.Red950,
+    onErrorContainer        = CoworkColors.Red200,
 
-    inverseSurface       = CoworkColors.Neutral100,
-    inverseOnSurface     = CoworkColors.Neutral800,
-    inversePrimary       = CoworkColors.Red600,
+    inverseSurface          = CoworkColors.Fog,
+    inverseOnSurface        = CoworkColors.Neutral900,
+    inversePrimary          = CoworkColors.Red600,
 )
 
 @Composable
@@ -97,7 +105,7 @@ fun CoworkTheme(
     ProvideCoworkExtendedColors(darkTheme = darkTheme) {
         MaterialTheme(
             colorScheme = if (darkTheme) CoworkDarkColorScheme else CoworkLightColorScheme,
-            typography  = CoworkTypography,
+            typography  = coworkTypography(),
             shapes      = CoworkShapes,
             content     = content,
         )

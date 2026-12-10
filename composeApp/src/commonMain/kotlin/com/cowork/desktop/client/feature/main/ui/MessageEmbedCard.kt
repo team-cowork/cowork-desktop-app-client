@@ -60,7 +60,7 @@ internal fun MessageEmbedCard(embed: ChatEmbed) {
         }
         Text(
             text = buildAnnotatedString {
-                val styles = TextLinkStyles(SpanStyle(color = colors.onTertiaryContainer, textDecoration = TextDecoration.Underline))
+                val styles = TextLinkStyles(SpanStyle(color = colors.onSecondaryContainer, textDecoration = TextDecoration.Underline))
                 withLink(LinkAnnotation.Url(url, styles)) { append(embed.title?.takeIf { it.isNotBlank() } ?: url) }
             },
             style = MaterialTheme.typography.titleSmall,

@@ -9,19 +9,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.cowork.desktop.client.ui.component.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.cowork.desktop.client.ui.component.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.cowork.desktop.client.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,6 +38,7 @@ import com.cowork.desktop.client.domain.model.MeetingNoteTemplate
 import com.cowork.desktop.client.domain.model.TemplateSection
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.theme.CoworkNotch
 
 private enum class MeetingSectionType(
     val apiValue: String,
@@ -343,7 +343,7 @@ private fun MeetingTemplateDetails(
             } else {
                 MaterialTheme.colorScheme.surfaceVariant
             },
-            shape = RoundedCornerShape(8.dp),
+            shape = CoworkNotch.sm,
         ) {
             Text(
                 text = if (template.isActive) "현재 활성 템플릿" else "비활성 템플릿",
@@ -539,7 +539,7 @@ private fun MeetingTemplateSections(
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 },
-                shape = RoundedCornerShape(10.dp),
+                shape = CoworkNotch.sm,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -547,7 +547,7 @@ private fun MeetingTemplateSections(
                 ) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(7.dp),
+                        shape = CoworkNotch.sm,
                     ) {
                         Text(
                             text = "${index + 1}",
