@@ -3,28 +3,26 @@ package com.cowork.desktop.client.util
 import com.cowork.desktop.client.feature.auth.openSystemBrowser
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
-import io.ktor.client.request.get
+import io.ktor.client.plugins.expectSuccess
+import io.ktor.client.request.head
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
-import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
 import io.ktor.util.cio.writeChannel
 import io.ktor.utils.io.copyAndClose
 import java.io.File
+import java.io.IOException
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Base64
 import kotlin.system.exitProcess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 private const val RELEASES_URL = "https://github.com/team-cowork/cowork-desktop-app-client/releases"
-private const val LATEST_RELEASE_API = "https://api.github.com/repos/team-cowork/cowork-desktop-app-client/releases/latest"
 
 private val osName = System.getProperty("os.name").lowercase()
 private val isWindows = osName.startsWith("windows")
@@ -39,27 +37,44 @@ private val installerExtension = when {
 actual val installedAppVersion: String = System.getProperty("cowork.app.version", "1.0.0")
 
 // 릴리스 조회는 15초로 제한하고, 오래 걸리는 설치 파일 다운로드만 0(무제한)으로 끈다.
-private fun updateClient(requestTimeoutMillis: Long = 15_000) = HttpClient(CIO) {
+private fun updateClient(requestTimeoutMillis: Long = 15_000, redirects: Boolean = true) = HttpClient(CIO) {
     expectSuccess = true
+    followRedirects = redirects
     engine { requestTimeout = requestTimeoutMillis }
 }
 
-actual suspend fun fetchLatestRelease(): AppRelease = updateClient().use { client ->
-    val release = Json.parseToJsonElement(
-        client.get(LATEST_RELEASE_API) {
-            header(HttpHeaders.UserAgent, "cowork-desktop")
-            header(HttpHeaders.Accept, "application/vnd.github+json")
-        }.bodyAsText()
-    ).jsonObject
-    val tag = release.getValue("tag_name").jsonPrimitive.content
-    val version = releaseTagVersion(tag) ?: error("알 수 없는 릴리스 태그입니다: $tag")
-    // 내려받아 실행할 파일이므로 이 저장소의 릴리스 첨부 파일만 받는다.
-    val installerUrl = installerExtension?.let { extension ->
-        release.getValue("assets").jsonArray
-            .map { it.jsonObject.getValue("browser_download_url").jsonPrimitive.content }
-            .firstOrNull { it.startsWith("$RELEASES_URL/download/$tag/") && it.endsWith(extension) }
+actual suspend fun fetchLatestRelease(): AppRelease = updateClient(redirects = false).use { client ->
+    fetchLatestRelease(client, installerExtension)
+}
+
+private suspend fun HttpClient.releaseHead(url: String) = head(url) {
+    expectSuccess = false
+    header(HttpHeaders.UserAgent, "cowork-desktop")
+}
+
+internal suspend fun fetchLatestRelease(client: HttpClient, extension: String?): AppRelease {
+    val latestUrl = "$RELEASES_URL/latest"
+    val response = client.releaseHead(latestUrl)
+    val location = response.headers[HttpHeaders.Location]
+    check(response.status.value in 300..399 && location != null) { "공개 릴리스 조회 실패 (${response.status})" }
+    val pageUrl = URI(latestUrl).resolve(location).toString()
+    val tag = pageUrl.removePrefix("$RELEASES_URL/tag/")
+    val version = releaseTagVersion(tag) ?: error("공식 릴리스의 버전 주소를 확인할 수 없습니다.")
+    val fileName = when (extension) {
+        ".msi" -> "cowork-$version-windows-x64.msi"
+        ".dmg" -> "cowork-$version.dmg"
+        else -> null
     }
-    AppRelease(tag = tag, version = version, installerUrl = installerUrl, pageUrl = "$RELEASES_URL/tag/$tag")
+    val installerUrl = fileName?.let { "$RELEASES_URL/download/$tag/$it" }?.takeIf { url ->
+        // 일시적인 조회 실패는 다운로드할 때 다시 시도하고, 파일이 없다고 확인될 때만 릴리스 페이지를 연다.
+        try {
+            val status = client.releaseHead(url).status
+            status != HttpStatusCode.NotFound && status != HttpStatusCode.Gone
+        } catch (_: IOException) {
+            true
+        }
+    }
+    return AppRelease(tag, version, installerUrl, pageUrl)
 }
 
 actual suspend fun installRelease(release: AppRelease) {
