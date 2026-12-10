@@ -559,7 +559,7 @@ private fun TeamAvatar(
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
     val httpClient = koinInject<HttpClient>()
-    val iconBitmap = rememberRemoteImageBitmap(team.iconUrl, httpClient)
+    val iconBitmap = rememberRemoteImageBitmap(team.iconUrl, httpClient, 48.dp)
 
     Box {
         Box(
@@ -1069,7 +1069,7 @@ internal fun ProfileAvatar(
     onEditClick: (() -> Unit)? = null,
 ) {
     val httpClient = koinInject<HttpClient>()
-    val image = rememberRemoteImageBitmap(imageUrl, httpClient)
+    val image = rememberRemoteImageBitmap(imageUrl, httpClient, size)
     val dotOuterSize = if (size >= 60.dp) 18.dp else 12.dp
     val dotInnerSize = if (size >= 60.dp) 12.dp else 8.dp
 
@@ -1173,9 +1173,10 @@ private val remoteImageCache = RemoteImageCache<ImageBitmap>(
 )
 
 @Composable
-internal fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
+internal fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient, size: Dp): ImageBitmap? {
     val url = imageUrl?.takeIf { it.isNotBlank() } ?: return null
-    return rememberCachedImageBitmap("image:$url") { decodeImageBitmap(httpClient.get(url).readRawBytes()) }
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    return rememberCachedImageBitmap("image:$url@$px") { decodeImageBitmap(httpClient.get(url).readRawBytes(), px) }
 }
 
 @Composable

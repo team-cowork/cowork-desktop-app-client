@@ -83,7 +83,7 @@ internal fun WindowScope.AppTitleBar(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val icon = team?.iconUrl?.let { rememberRemoteImageBitmap(it, koinInject<HttpClient>()) }
+                    val icon = team?.iconUrl?.let { rememberRemoteImageBitmap(it, koinInject<HttpClient>(), 16.dp) }
                     if (icon != null) {
                         Image(icon, null, Modifier.size(16.dp).clip(CoworkNotch.md), contentScale = ContentScale.Crop)
                     } else {
