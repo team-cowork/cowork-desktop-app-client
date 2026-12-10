@@ -166,14 +166,10 @@ import com.cowork.desktop.client.ui.theme.coworkExtendedColors
 import com.cowork.desktop.client.ui.theme.CoworkTheme
 import com.cowork.desktop.client.Res
 import com.cowork.desktop.client.icon_windows
-import com.cowork.desktop.client.util.AppRelease
+import com.cowork.desktop.client.feature.update.LocalAppUpdates
 import com.cowork.desktop.client.util.RemoteImageCache
 import com.cowork.desktop.client.util.decodeImageBitmap
-import com.cowork.desktop.client.util.fetchLatestRelease
 import com.cowork.desktop.client.util.horizontalResizeCursor
-import com.cowork.desktop.client.util.installRelease
-import com.cowork.desktop.client.util.installedAppVersion
-import com.cowork.desktop.client.util.isNewerVersion
 import com.cowork.desktop.client.util.pickImageBytes
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -3452,17 +3448,15 @@ private fun AccountSettingsPanel(
 
 @Composable
 private fun UpdateSettingsPanel() {
-    val scope = rememberCoroutineScope()
-    var latest by remember { mutableStateOf<AppRelease?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    val update = latest?.takeIf { isNewerVersion(it.version, installedAppVersion) }
+    val updates = LocalAppUpdates.current
+    val update = updates.available
+    val failure = updates.failure
     val message = when {
         failure != null -> failure
-        busy && update != null -> "새 버전을 내려받는 중…"
-        busy -> "최신 버전을 확인하는 중…"
-        update != null -> "새 버전 ${update.version}을 설치할 수 있습니다."
-        latest != null -> "최신 버전을 사용 중입니다."
+        updates.busy && update != null -> "업데이트를 준비하는 중…"
+        updates.busy -> "최신 버전을 확인하는 중…"
+        update != null -> "새 버전 ${update.version}이 있습니다."
+        updates.latest != null -> "최신 버전을 사용 중입니다."
         else -> null
     }
     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
@@ -3482,7 +3476,7 @@ private fun UpdateSettingsPanel() {
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "cowork $installedAppVersion",
+                    text = "cowork ${updates.currentVersion}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -3497,23 +3491,16 @@ private fun UpdateSettingsPanel() {
                 }
             }
             OutlinedButton(
-                enabled = !busy,
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        failure = null
-                        if (update != null) {
-                            runCatching { installRelease(update) }
-                                .onFailure { failure = "업데이트를 설치하지 못했습니다." }
-                        } else {
-                            runCatching { fetchLatestRelease() }
-                                .onSuccess { latest = it }
-                                .onFailure { failure = "최신 버전을 확인하지 못했습니다." }
-                        }
-                        busy = false
-                    }
-                },
-            ) { Text(if (update != null) "업데이트" else "확인") }
+                enabled = !updates.busy,
+                onClick = if (update != null) updates::installAvailable else updates::check,
+            ) {
+                val label = when {
+                    update == null -> "확인"
+                    update.installerUrl == null -> "릴리스 열기"
+                    else -> "업데이트"
+                }
+                Text(label)
+            }
         }
     }
 }
