@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,11 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cowork.desktop.client.Res
 import com.cowork.desktop.client.logo_cowork
 import kotlinx.coroutines.delay
@@ -122,7 +121,7 @@ fun ReconnectingScreen(retryIn: Long) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF141517)),
+            .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -142,31 +141,30 @@ fun ReconnectingScreen(retryIn: Long) {
 
             Text(
                 text = "cowork",
-                fontWeight = FontWeight.Bold,
-                fontSize = 20.sp,
-                color = Color(0xFFE3E5E8),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
             )
 
             Spacer(Modifier.height(20.dp))
 
             Text(
                 text = "서버에 연결할 수 없습니다",
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFFED4245),
+                color = MaterialTheme.colorScheme.error,
             )
 
             Spacer(Modifier.height(6.dp))
 
             Text(
                 text = if (retryIn > 0) "${retryIn}초 후 재시도" else "재연결 시도 중" + ".".repeat(dotCount),
-                fontSize = 12.sp,
-                color = Color(0xFF4E5058),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(Modifier.height(36.dp))
 
-            HorizontalDivider(color = Color(0xFF2B2D31))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             Spacer(Modifier.height(20.dp))
 
@@ -185,8 +183,8 @@ fun ReconnectingScreen(retryIn: Long) {
                 ) {
                     Text(
                         text = displayFact,
-                        fontSize = 12.sp,
-                        color = Color(0xFF6D7176),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )

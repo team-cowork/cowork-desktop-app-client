@@ -19,31 +19,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
+import com.cowork.desktop.client.ui.component.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.cowork.desktop.client.ui.component.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.cowork.desktop.client.ui.component.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +70,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.theme.CoworkNotch
+import com.cowork.desktop.client.ui.icon.PixelIcons
 
 private const val DirectoryPageSize = 20
 
@@ -233,7 +228,7 @@ internal fun PeopleDirectoryDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier.width(920.dp).height(640.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = CoworkNotch.sm,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             shadowElevation = 18.dp,
@@ -270,12 +265,12 @@ internal fun PeopleDirectoryDialog(
                                 .focusRequester(focusRequester),
                             placeholder = { Text("이름 또는 닉네임으로 검색") },
                             leadingIcon = {
-                                Icon(Icons.Rounded.Search, contentDescription = null)
+                                Icon(PixelIcons.Search, contentDescription = null)
                             },
                             trailingIcon = {
                                 if (query.isNotEmpty()) {
                                     IconButton(onClick = { query = "" }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "검색어 지우기")
+                                        Icon(PixelIcons.Close, contentDescription = "검색어 지우기")
                                     }
                                 }
                             },
@@ -417,7 +412,7 @@ private fun DirectoryHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(
-            shape = RoundedCornerShape(7.dp),
+            shape = CoworkNotch.sm,
             color = MaterialTheme.colorScheme.primary,
         ) {
             Text(
@@ -442,7 +437,7 @@ private fun DirectoryHeader(
             )
         }
         IconButton(onClick = onDismiss) {
-            Icon(Icons.Rounded.Close, contentDescription = "사람 찾기 닫기")
+            Icon(PixelIcons.Close, contentDescription = "사람 찾기 닫기")
         }
     }
 }
@@ -465,7 +460,7 @@ private fun DirectoryUserRow(
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .clickable(onClick = onSelect),
-        shape = RoundedCornerShape(14.dp),
+        shape = CoworkNotch.sm,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
         } else {
@@ -527,7 +522,7 @@ private fun DirectoryUserRow(
             ) {
                 DirectoryMiniAction(
                     label = "메시지",
-                    icon = Icons.Rounded.ChatBubble,
+                    icon = PixelIcons.Chat,
                     loading = isOpeningDm,
                     enabled = !isSelf,
                     onClick = onOpenDm,
@@ -569,12 +564,12 @@ private fun ProfileDetailPane(
             ) {
                 Surface(
                     modifier = Modifier.size(70.dp),
-                    shape = CircleShape,
+                    shape = CoworkNotch.md,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            Icons.Rounded.Person,
+                            PixelIcons.Users,
                             contentDescription = null,
                             modifier = Modifier.size(30.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -635,7 +630,7 @@ private fun ProfileDetailPane(
 
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = CoworkNotch.sm,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -679,7 +674,7 @@ private fun ProfileDetailPane(
                     ).joinToString(" · ").ifBlank { "등록되지 않음" },
                 )
                 DirectoryProfileLine(
-                    icon = Icons.Rounded.Person,
+                    icon = PixelIcons.Users,
                     label = "학생 정보",
                     value = listOfNotNull(
                         displayedProfile.studentRole?.takeIf(String::isNotBlank),
@@ -735,7 +730,7 @@ private fun ProfileDetailPane(
                     Spacer(modifier = Modifier.height(16.dp))
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CoworkNotch.sm,
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp),
@@ -749,7 +744,7 @@ private fun ProfileDetailPane(
                             )
                             IconButton(onClick = onRetryProfile) {
                                 Icon(
-                                    Icons.Rounded.Refresh,
+                                    PixelIcons.Refresh,
                                     contentDescription = "프로필 다시 불러오기",
                                     tint = MaterialTheme.colorScheme.onErrorContainer,
                                 )
@@ -803,9 +798,9 @@ private fun ProfileDetailPane(
                             Spacer(modifier = Modifier.width(8.dp))
                         } else {
                             Icon(
-                                Icons.Rounded.ChatBubble,
+                                PixelIcons.Chat,
                                 contentDescription = null,
-                                modifier = Modifier.size(17.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Spacer(modifier = Modifier.width(7.dp))
                         }
@@ -839,9 +834,9 @@ internal fun DirectoryAvatar(profile: UserProfile?, size: Int) {
                 .border(
                     width = if (size >= 60) 3.dp else 2.dp,
                     color = MaterialTheme.colorScheme.surface,
-                    shape = CircleShape,
+                    shape = CoworkNotch.sm,
                 )
-                .background(statusColor, CircleShape),
+                .background(statusColor, CoworkNotch.sm),
         )
     }
 }
@@ -861,7 +856,7 @@ private fun DirectoryMiniAction(
         else -> MaterialTheme.colorScheme.primary
     }
     Surface(
-        shape = RoundedCornerShape(7.dp),
+        shape = CoworkNotch.sm,
         color = Color.Transparent,
         modifier = Modifier.clickable(enabled = enabled && !loading, onClick = onClick),
     ) {
@@ -897,7 +892,7 @@ private fun DirectoryMiniAction(
 @Composable
 private fun DirectoryPill(text: String, emphasized: Boolean) {
     Surface(
-        shape = RoundedCornerShape(50),
+        shape = CoworkNotch.sm,
         color = if (emphasized) {
             MaterialTheme.colorScheme.primary
         } else {
@@ -977,7 +972,7 @@ private fun DirectorySearchFailure(message: String, onRetry: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(10.dp))
         OutlinedButton(onClick = onRetry) {
-            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+            Icon(PixelIcons.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(7.dp))
             Text("다시 시도")
         }
@@ -992,7 +987,7 @@ private fun DirectoryEmpty(query: String) {
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            Icons.Rounded.Search,
+            PixelIcons.Search,
             contentDescription = null,
             modifier = Modifier.size(30.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1025,7 +1020,7 @@ private fun DirectoryErrorBanner(message: String, onDismiss: () -> Unit) {
             )
             IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                 Icon(
-                    Icons.Rounded.Close,
+                    PixelIcons.Close,
                     contentDescription = "오류 닫기",
                     modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onErrorContainer,

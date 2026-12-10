@@ -14,17 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
+import com.cowork.desktop.client.ui.component.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.cowork.desktop.client.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +55,7 @@ import com.cowork.desktop.client.util.pickFile
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.theme.CoworkNotch
 
 @Composable
 internal fun ColumnScope.AccountShareChannelContent(
@@ -175,9 +175,9 @@ private fun SharedAccountRow(
     onCopy: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(12.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = CoworkNotch.sm) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CoworkNotch.sm) {
                 Text(account.provider.label.take(2), Modifier.padding(horizontal = 10.dp, vertical = 8.dp), fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.width(12.dp))
@@ -391,7 +391,7 @@ internal fun ColumnScope.FileShareChannelContent(
                 Surface(
                     modifier = Modifier.fillMaxWidth().clickable(onClick = openFile),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = CoworkNotch.sm,
                 ) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -479,7 +479,7 @@ internal fun ColumnScope.VoiceChannelContent(channel: Channel) {
     error?.let { ManagementError(it) }
     if (isLoading) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
     participants?.participants?.forEach { participant ->
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(10.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = CoworkNotch.sm) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("사용자 ${participant.userId}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 Text("참여 ${participant.joinedAt.take(16)}", style = MaterialTheme.typography.bodySmall)
@@ -488,7 +488,7 @@ internal fun ColumnScope.VoiceChannelContent(channel: Channel) {
         Spacer(Modifier.height(6.dp))
     }
     Spacer(Modifier.height(18.dp))
-    Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f), shape = RoundedCornerShape(12.dp)) {
+    Surface(color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f), shape = CoworkNotch.sm) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text("라이브", fontWeight = FontWeight.Bold)
             Text(
@@ -502,7 +502,7 @@ internal fun ColumnScope.VoiceChannelContent(channel: Channel) {
         }
     }
     Spacer(Modifier.height(14.dp))
-    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(12.dp)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = CoworkNotch.sm) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text("음성 품질 설정", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))

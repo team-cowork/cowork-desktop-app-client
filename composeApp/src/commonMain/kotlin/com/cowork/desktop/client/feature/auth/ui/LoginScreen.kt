@@ -1,5 +1,6 @@
 package com.cowork.desktop.client.feature.auth.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -33,7 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -59,7 +59,7 @@ fun LoginScreen(component: AuthComponent) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFB91624)),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         val compact = maxWidth < 1120.dp
         val spaciousProgress = ((maxWidth.value - 1180f) / 420f).coerceIn(0f, 1f)
@@ -92,9 +92,10 @@ fun LoginScreen(component: AuthComponent) {
                     .padding(horizontal = 24.dp)
                     .fillMaxWidth()
                     .widthIn(max = 424.dp),
-                color = Color(0xFF313338),
+                color = MaterialTheme.colorScheme.surface,
                 shape = MaterialTheme.shapes.medium,
-                tonalElevation = 2.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 8.dp,
             ) {
                 LoginActionPane(
                     isLoading = state.isLoading,
@@ -122,9 +123,10 @@ fun LoginScreen(component: AuthComponent) {
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .widthIn(min = cardMinWidth, max = cardMaxWidth),
-                    color = Color(0xFF313338),
+                    color = MaterialTheme.colorScheme.surface,
                     shape = MaterialTheme.shapes.medium,
-                    tonalElevation = 2.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    shadowElevation = 8.dp,
                 ) {
                     LoginActionPane(
                         isLoading = state.isLoading,
@@ -151,14 +153,14 @@ private fun LoginCompactBrand(modifier: Modifier = Modifier) {
             text = "cowork",
             style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.primary,
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "사용자의 경험을 혁신하는 장소.",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = Color.White.copy(alpha = 0.86f),
+            color = MaterialTheme.colorScheme.onBackground,
         )
     }
 }
@@ -170,10 +172,11 @@ private fun SplashBackground(
     artScale: Float,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     Canvas(modifier = modifier) {
-        drawRect(Color(0xFFF04452))
+        drawRect(colors.background)
 
-        val gridColor = Color.White.copy(alpha = 0.12f)
+        val gridColor = colors.outlineVariant
         val step = 36.dp.toPx()
         var x = -step
         while (x < size.width + step) {
@@ -196,36 +199,31 @@ private fun SplashBackground(
         val panelHeight = 430.dp.toPx() * artScale
         val panelTop = artCenterY - panelHeight * 0.48f
 
-        drawRoundRect(
-            color = Color(0xFF8F1320).copy(alpha = 0.42f),
+        drawRect(
+            color = colors.secondaryContainer,
             topLeft = Offset(artX, panelTop),
             size = Size(panelWidth, panelHeight),
-            cornerRadius = CornerRadius(28.dp.toPx() * artScale, 28.dp.toPx() * artScale),
         )
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.16f),
+        drawRect(
+            color = colors.outline,
             topLeft = Offset(artX + 64.dp.toPx() * artScale, panelTop + 56.dp.toPx() * artScale),
             size = Size(270.dp.toPx() * artScale, 76.dp.toPx() * artScale),
-            cornerRadius = CornerRadius(14.dp.toPx() * artScale, 14.dp.toPx() * artScale),
             style = Stroke(width = 2.dp.toPx()),
         )
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.18f),
+        drawRect(
+            color = colors.surface,
             topLeft = Offset(artX + 118.dp.toPx() * artScale, panelTop + 200.dp.toPx() * artScale),
             size = Size(420.dp.toPx() * artScale, 86.dp.toPx() * artScale),
-            cornerRadius = CornerRadius(18.dp.toPx() * artScale, 18.dp.toPx() * artScale),
         )
-        drawRoundRect(
-            color = Color(0xFF202225).copy(alpha = 0.45f),
+        drawRect(
+            color = colors.secondary.copy(alpha = 0.35f),
             topLeft = Offset(artX + 280.dp.toPx() * artScale, panelTop + 318.dp.toPx() * artScale),
             size = Size(280.dp.toPx() * artScale, 120.dp.toPx() * artScale),
-            cornerRadius = CornerRadius(22.dp.toPx() * artScale, 22.dp.toPx() * artScale),
         )
-        drawRoundRect(
-            color = Color.White.copy(alpha = 0.14f),
+        drawRect(
+            color = colors.surfaceVariant.copy(alpha = 0.6f),
             topLeft = Offset(stageStart + stageWidth * 0.58f, -size.height * 0.08f),
             size = Size(stageWidth * 0.34f, size.height * 1.18f),
-            cornerRadius = CornerRadius(32.dp.toPx(), 32.dp.toPx()),
         )
     }
 }
@@ -240,7 +238,7 @@ private fun LoginSplashCopy(modifier: Modifier = Modifier) {
             text = "cowork",
             style = MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.primary,
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -249,7 +247,7 @@ private fun LoginSplashCopy(modifier: Modifier = Modifier) {
             text = "사용자의 경험을\n혁신하는 장소.",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onBackground,
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -257,7 +255,7 @@ private fun LoginSplashCopy(modifier: Modifier = Modifier) {
         Text(
             text = "아이디어가 프로덕트가 되는 순간까지, 팀의 모든 흐름을 하나로.",
             style = MaterialTheme.typography.bodyLarge,
-            color = Color.White.copy(alpha = 0.82f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.widthIn(max = 460.dp),
         )
     }
@@ -279,7 +277,7 @@ private fun LoginActionPane(
             text = "돌아오신 걸 환영해요",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -287,7 +285,7 @@ private fun LoginActionPane(
         Text(
             text = "DataGSM 계정으로 계속합니다.",
             style = MaterialTheme.typography.bodyMedium,
-            color = Color(0xFFB5BAC1),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         Spacer(modifier = Modifier.height(32.dp))
@@ -298,7 +296,7 @@ private fun LoginActionPane(
             Text(
                 text = "브라우저에서 로그인을 완료해주세요.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFB5BAC1),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
             DataGsmLoginButton(
@@ -314,7 +312,7 @@ private fun LoginActionPane(
             Text(
                 text = error,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color(0xFFFFB4AB),
+                color = MaterialTheme.colorScheme.error,
             )
         }
     }

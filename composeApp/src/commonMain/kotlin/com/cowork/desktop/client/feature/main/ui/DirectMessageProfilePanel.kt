@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.cowork.desktop.client.domain.model.UserProfile
+import com.cowork.desktop.client.ui.theme.CoworkNotch
 
 @Composable
 internal fun DirectMessageProfilePanel(
@@ -42,7 +42,7 @@ internal fun DirectMessageProfilePanel(
                 )
                 Box(
                     Modifier.padding(start = 16.dp, top = 50.dp)
-                        .background(colors.surface, CircleShape).padding(4.dp),
+                        .background(colors.surface, CoworkNotch.md).padding(4.dp),
                 ) {
                     DirectoryAvatar(profile = user, size = 72)
                 }

@@ -13,17 +13,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
+import com.cowork.desktop.client.ui.component.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.cowork.desktop.client.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -52,6 +51,7 @@ import com.cowork.desktop.client.domain.model.TeamCustomRole
 import com.cowork.desktop.client.domain.model.UserProfile
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.theme.CoworkNotch
 
 private enum class ProjectTab(val label: String) {
     Overview("개요"),
@@ -233,7 +233,7 @@ internal fun ColumnScope.ProjectWorkspaceContent(
     }
 
     if (isLoadingPullRequest) {
-        Surface(Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(12.dp)) {
+        Surface(Modifier.fillMaxWidth().padding(24.dp), color = MaterialTheme.colorScheme.surfaceVariant, shape = CoworkNotch.sm) {
             Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(Modifier.width(20.dp), strokeWidth = 2.dp)
                 Text("PR 상세를 불러오는 중…")
@@ -311,7 +311,7 @@ private fun ProjectMembersPanel(members: List<ProjectMember>, profiles: Map<Long
     Spacer(Modifier.height(16.dp))
     members.forEach { member ->
         val profile = profiles[member.userId]
-        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = RoundedCornerShape(10.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = CoworkNotch.sm) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(profile?.nickname ?: profile?.name ?: "사용자 ${member.userId}", fontWeight = FontWeight.SemiBold)
@@ -393,7 +393,7 @@ private fun GithubBoardColumn(
     modifier: Modifier,
     onPullRequestClick: (GithubPullRequestSummary) -> Unit,
 ) {
-    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = RoundedCornerShape(12.dp)) {
+    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = CoworkNotch.sm) {
         Column(Modifier.padding(12.dp)) {
             Text("$title ${pullRequests.size}", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
@@ -402,7 +402,7 @@ private fun GithubBoardColumn(
                 Surface(
                     modifier = Modifier.fillMaxWidth().clickable { onPullRequestClick(pullRequest) },
                     color = MaterialTheme.colorScheme.surface,
-                    shape = RoundedCornerShape(9.dp),
+                    shape = CoworkNotch.sm,
                     tonalElevation = 1.dp,
                 ) {
                     Column(Modifier.padding(10.dp)) {
@@ -447,14 +447,14 @@ private fun GithubPullRequestDialog(
         }
         pullRequest.body?.takeIf(String::isNotBlank)?.let {
             Spacer(Modifier.height(14.dp))
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = RoundedCornerShape(10.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = CoworkNotch.sm) {
                 Text(it, Modifier.padding(12.dp))
             }
         }
         Spacer(Modifier.height(18.dp))
         PanelTitle("변경 파일 ${files.size}개")
         files.forEach { file ->
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = RoundedCornerShape(8.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f), shape = CoworkNotch.sm) {
                 Column(Modifier.fillMaxWidth().padding(10.dp)) {
                     Text(file.filename, fontWeight = FontWeight.SemiBold)
                     Text("${file.status}  +${file.additions}  -${file.deletions}", style = MaterialTheme.typography.bodySmall)
@@ -477,7 +477,7 @@ private fun GithubPullRequestDialog(
 
 @Composable
 private fun ProjectStatusBadge(status: ProjectStatus) {
-    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(8.dp)) {
+    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CoworkNotch.sm) {
         Text(
             when (status) {
                 ProjectStatus.Active -> "활성"

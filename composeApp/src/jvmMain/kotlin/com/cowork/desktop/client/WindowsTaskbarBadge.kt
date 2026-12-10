@@ -27,8 +27,11 @@ internal fun unreadBadgeImage(count: Int): BufferedImage? {
     val graphics = image.createGraphics()
     try {
         graphics.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        graphics.color = Color(0xDB2D3D)
-        graphics.fillRoundRect(left, top, width, height, height, height)
+        // 디자인 시스템 Counter: primary 바탕, 2px 계단 모서리
+        graphics.color = Color(0xF1505D)
+        val n = 2
+        graphics.fillRect(left + n, top, width - 2 * n, height)
+        graphics.fillRect(left, top + n, width, height - 2 * n)
         val font = Font("Segoe UI Semibold", Font.PLAIN, 18)
         val glyphs = font.createGlyphVector(graphics.fontRenderContext, label).outline
         val bounds = glyphs.bounds2D

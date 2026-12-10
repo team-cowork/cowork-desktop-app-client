@@ -6,16 +6,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +25,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.cowork.desktop.client.ui.component.Button
+import com.cowork.desktop.client.ui.component.TextButton
+import com.cowork.desktop.client.ui.icon.PixelIcons
 import kotlinx.coroutines.delay
 
 @Composable
@@ -52,7 +51,7 @@ internal fun AppUpdateNotice(updates: AppUpdateState, isConnected: Boolean, modi
         AssistChip(
             onClick = { expanded = true },
             label = { Text(if (updates.busy) "업데이트 중…" else "업데이트") },
-            leadingIcon = { Icon(Icons.Rounded.SystemUpdateAlt, null, Modifier.size(16.dp)) },
+            leadingIcon = { Icon(PixelIcons.Download, null, Modifier.size(16.dp)) },
             colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = modifier,
         )
@@ -72,7 +71,7 @@ internal fun AppUpdateNotice(updates: AppUpdateState, isConnected: Boolean, modi
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Icon(Icons.Rounded.SystemUpdateAlt, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                Icon(PixelIcons.Download, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                 Text("cowork ${release.version} 업데이트", style = MaterialTheme.typography.titleSmall)
             }
             updates.failure?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

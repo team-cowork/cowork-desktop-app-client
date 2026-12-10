@@ -15,13 +15,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +55,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.icon.PixelIcons
 
 @Composable
 internal fun DirectMessagePane(
@@ -224,7 +224,7 @@ internal fun DirectMessagePane(
                             }
                         }
                         messages.isEmpty() -> WorkspaceEmptyState(
-                            Icons.Rounded.ChatBubbleOutline, "아직 메시지가 없습니다", "첫 메시지를 보내 대화를 시작하세요.",
+                            PixelIcons.Chat, "아직 메시지가 없습니다", "첫 메시지를 보내 대화를 시작하세요.",
                         )
                         else -> LazyColumn(Modifier.fillMaxSize(), reverseLayout = true) {
                             itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->

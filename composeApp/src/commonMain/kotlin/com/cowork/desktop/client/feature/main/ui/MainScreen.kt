@@ -39,52 +39,29 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.Button
+import com.cowork.desktop.client.ui.component.Button
+import com.cowork.desktop.client.ui.component.CoworkCounter
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.cowork.desktop.client.ui.component.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.cowork.desktop.client.ui.component.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.cowork.desktop.client.ui.component.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -196,6 +173,8 @@ import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
 import com.mikepenz.markdown.model.markdownPadding
 import com.mikepenz.markdown.model.rememberMarkdownState
+import com.cowork.desktop.client.ui.theme.CoworkNotch
+import com.cowork.desktop.client.ui.icon.PixelIcons
 
 private val AccountBarHeight = 56.dp
 private val AccountBarMargin = 8.dp
@@ -282,7 +261,7 @@ fun MainScreen(component: MainComponent) {
                     val channelId = directMessageChannelId
                     if (channelId == null) {
                         WorkspaceEmptyState(
-                            icon = Icons.Rounded.ChatBubbleOutline,
+                            icon = PixelIcons.Chat,
                             title = "대화를 선택하세요",
                             description = "왼쪽에서 대화를 고르거나 새 메시지를 시작할 수 있습니다",
                         )
@@ -541,9 +520,9 @@ private fun AddTeamButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Rounded.Add,
+            imageVector = PixelIcons.Plus,
             contentDescription = "팀 추가",
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(24.dp),
             tint = MaterialTheme.colorScheme.primary,
         )
     }
@@ -580,7 +559,7 @@ private fun TeamAvatar(
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
     val httpClient = koinInject<HttpClient>()
-    val iconBitmap = rememberRemoteImageBitmap(team.iconUrl, httpClient)
+    val iconBitmap = rememberRemoteImageBitmap(team.iconUrl, httpClient, 48.dp)
 
     Box {
         Box(
@@ -638,7 +617,7 @@ private fun TeamAvatar(
                     clipboardManager.setText(AnnotatedString(team.name))
                     contextMenuVisible = false
                 },
-                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
+                leadingIcon = { Icon(PixelIcons.Copy, null, Modifier.size(16.dp)) },
             )
             HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
             DropdownMenuItem(
@@ -647,7 +626,7 @@ private fun TeamAvatar(
                     contextMenuVisible = false
                     onManage()
                 },
-                leadingIcon = { Icon(Icons.Rounded.Settings, null, Modifier.size(16.dp)) },
+                leadingIcon = { Icon(PixelIcons.Settings, null, Modifier.size(16.dp)) },
             )
         }
     }
@@ -709,13 +688,13 @@ private fun ChannelPane(
                 }
             }
             IconButton(onClick = onOpenSearch, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Search, "메시지 검색", Modifier.size(18.dp))
+                Icon(PixelIcons.Search, "메시지 검색", Modifier.size(16.dp))
             }
             IconButton(onClick = onOpenPeople, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Person, "사용자 찾기", Modifier.size(18.dp))
+                Icon(PixelIcons.Users, "사용자 찾기", Modifier.size(16.dp))
             }
             IconButton(onClick = onManageTeam, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.Settings, "팀 관리", Modifier.size(18.dp))
+                Icon(PixelIcons.Settings, "팀 관리", Modifier.size(16.dp))
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -785,7 +764,7 @@ internal fun SidebarSectionHeader(title: String, actionLabel: String, onAdd: () 
             fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         IconButton(onClick = onAdd, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Rounded.Add, actionLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(PixelIcons.Plus, actionLabel, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -805,17 +784,17 @@ private fun AccountBar(
         border = BorderStroke(1.dp, colors.outlineVariant),
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            Modifier.fillMaxSize().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 5.dp)
+                modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 4.dp)
                     .clip(MaterialTheme.shapes.small).clickable(
                         role = Role.Button,
                         onClickLabel = if (state.isAccountMenuOpen) "내 프로필 닫기" else "내 프로필 열기",
                         onClick = onClick,
                     )
-                    .padding(horizontal = 5.dp),
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -840,8 +819,8 @@ private fun AccountBar(
                     )
                 }
             }
-            UnavailableAudioControl(Icons.Rounded.Mic, "마이크")
-            UnavailableAudioControl(Icons.Rounded.Headphones, "헤드폰")
+            UnavailableAudioControl(PixelIcons.Mic, "마이크")
+            UnavailableAudioControl(PixelIcons.Headphones, "헤드폰")
             SettingsIconButton(onClick = onSettingsClick)
         }
     }
@@ -865,9 +844,9 @@ private fun UnavailableAudioControl(icon: ImageVector, name: String) {
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+            val tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
             Icon(icon, null, Modifier.size(18.dp), tint = tint)
-            Icon(Icons.Rounded.ExpandMore, null, Modifier.size(14.dp), tint = tint)
+            Icon(PixelIcons.ChevronDown, null, Modifier.size(16.dp), tint = tint)
         }
     }
 }
@@ -898,14 +877,7 @@ private fun AccountMenuCard(
                             .fillMaxWidth()
                             .height(76.dp)
                             .align(Alignment.TopStart)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.secondary,
-                                    ),
-                                ),
-                            ),
+                            .background(MaterialTheme.colorScheme.secondaryContainer),
                     )
 
                     ProfileAvatar(
@@ -977,7 +949,7 @@ private fun AccountMenuCard(
                             style = MaterialTheme.typography.labelMedium.copy(
                                 textDecoration = if (isGithubHovered) TextDecoration.Underline else TextDecoration.None,
                             ),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.colorScheme.secondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
@@ -1046,7 +1018,7 @@ private fun AccountMenuCard(
                 ) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(CoworkNotch.sm)
                             .clickable(onClick = onSignOut)
                             .padding(horizontal = 6.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1097,7 +1069,7 @@ internal fun ProfileAvatar(
     onEditClick: (() -> Unit)? = null,
 ) {
     val httpClient = koinInject<HttpClient>()
-    val image = rememberRemoteImageBitmap(imageUrl, httpClient)
+    val image = rememberRemoteImageBitmap(imageUrl, httpClient, size)
     val dotOuterSize = if (size >= 60.dp) 18.dp else 12.dp
     val dotInnerSize = if (size >= 60.dp) 12.dp else 8.dp
 
@@ -1108,9 +1080,9 @@ internal fun ProfileAvatar(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .clip(CircleShape),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.tertiaryContainer,
+                .clip(CoworkNotch.md),
+            shape = CoworkNotch.md,
+            color = MaterialTheme.colorScheme.secondaryContainer,
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -1120,13 +1092,13 @@ internal fun ProfileAvatar(
                     Image(
                         bitmap = image,
                         contentDescription = null,
-                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                        modifier = Modifier.fillMaxSize().clip(CoworkNotch.md),
                         contentScale = ContentScale.Crop,
                     )
                 } else {
                     Text(
                         text = fallback,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                         style = if (size >= 60.dp) {
                             MaterialTheme.typography.headlineSmall
                         } else {
@@ -1143,7 +1115,7 @@ internal fun ProfileAvatar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(CircleShape)
+                    .clip(CoworkNotch.md)
                     .hoverable(editInteraction)
                     .then(
                         if (!isUploading) Modifier.clickable(
@@ -1182,7 +1154,7 @@ internal fun ProfileAvatar(
             Box(
                 modifier = Modifier
                     .size(dotOuterSize)
-                    .clip(CircleShape)
+                    .clip(CoworkNotch.sm)
                     .background(ringColor)
                     .align(Alignment.BottomEnd),
                 contentAlignment = Alignment.Center,
@@ -1201,9 +1173,10 @@ private val remoteImageCache = RemoteImageCache<ImageBitmap>(
 )
 
 @Composable
-internal fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient): ImageBitmap? {
+internal fun rememberRemoteImageBitmap(imageUrl: String?, httpClient: HttpClient, size: Dp): ImageBitmap? {
     val url = imageUrl?.takeIf { it.isNotBlank() } ?: return null
-    return rememberCachedImageBitmap("image:$url") { decodeImageBitmap(httpClient.get(url).readRawBytes()) }
+    val px = with(LocalDensity.current) { size.roundToPx() }
+    return rememberCachedImageBitmap("image:$url@$px") { decodeImageBitmap(httpClient.get(url).readRawBytes(), px) }
 }
 
 @Composable
@@ -1216,7 +1189,7 @@ internal fun rememberCachedImageBitmap(cacheKey: String, load: suspend () -> Ima
 @Composable
 private fun SettingsIconButton(onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
-        Icon(Icons.Rounded.Settings, "사용자 설정", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(PixelIcons.Settings, "사용자 설정", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -1232,7 +1205,7 @@ private fun CompactStatusOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(CoworkNotch.sm)
             .then(if (!isLoading) Modifier.clickable(onClick = onSelect) else Modifier)
             .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1261,7 +1234,7 @@ private fun DndStatusOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(CoworkNotch.sm)
             .then(if (!isLoading) Modifier.clickable(onClick = onToggleSelector) else Modifier)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1342,7 +1315,7 @@ private fun DndExpiryOption(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(CoworkNotch.sm)
             .background(optionBackground)
             .then(
                 if (enabled) {
@@ -1385,15 +1358,16 @@ private fun StatusGlyph(
 
     Canvas(modifier = Modifier.size(size)) {
         when (status) {
-            UserStatus.Online -> drawCircle(color = color, radius = this.size.minDimension / 2f)
+            // 디자인 시스템 상태 점은 원 대신 픽셀 한 칸(사각형)이다.
+            UserStatus.Online -> drawRect(color = color)
             UserStatus.DoNotDisturb -> {
-                drawCircle(color = color, radius = this.size.minDimension / 2f)
+                drawRect(color = color)
                 drawLine(
                     color = Color.White,
-                    start = Offset(this.size.width * 0.28f, this.size.height * 0.5f),
-                    end = Offset(this.size.width * 0.72f, this.size.height * 0.5f),
-                    strokeWidth = (1.8f * (size / 12.dp)).dp.toPx(),
-                    cap = StrokeCap.Round,
+                    start = Offset(this.size.width * 0.25f, this.size.height * 0.5f),
+                    end = Offset(this.size.width * 0.75f, this.size.height * 0.5f),
+                    strokeWidth = (2f * (size / 12.dp)).dp.toPx(),
+                    cap = StrokeCap.Butt,
                 )
             }
         }
@@ -1403,7 +1377,7 @@ private fun StatusGlyph(
 @Composable
 private fun ChevronRight(color: Color) {
     Icon(
-        imageVector = Icons.Rounded.ChevronRight,
+        imageVector = PixelIcons.ChevronRight,
         contentDescription = null,
         modifier = Modifier.size(16.dp),
         tint = color,
@@ -1429,7 +1403,7 @@ private fun ChannelRow(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.small)
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
                 )
                 .clickable(onClick = onClick)
                 .pointerInput(channel.id) {
@@ -1460,16 +1434,7 @@ private fun ChannelRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (unreadCount > 0) {
-                Surface(color = MaterialTheme.colorScheme.primary, shape = CircleShape) {
-                    Text(
-                        if (unreadCount > 99) "99+" else unreadCount.toString(),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-            }
+            if (unreadCount > 0) CoworkCounter(unreadCount)
         }
         DropdownMenu(
             expanded = contextMenuVisible,
@@ -1490,7 +1455,7 @@ private fun ChannelRow(
                     clipboardManager.setText(AnnotatedString(channel.name))
                     contextMenuVisible = false
                 },
-                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
+                leadingIcon = { Icon(PixelIcons.Copy, null, Modifier.size(16.dp)) },
             )
             if (canManage) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -1500,7 +1465,7 @@ private fun ChannelRow(
                         contextMenuVisible = false
                         onManage()
                     },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(PixelIcons.Edit, null, Modifier.size(16.dp)) },
                 )
                 DropdownMenuItem(
                     text = { Text("멤버 및 알림", style = MaterialTheme.typography.bodySmall) },
@@ -1508,7 +1473,7 @@ private fun ChannelRow(
                         contextMenuVisible = false
                         onManage()
                     },
-                    leadingIcon = { Icon(Icons.Rounded.Person, null, Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(PixelIcons.Users, null, Modifier.size(16.dp)) },
                 )
             }
         }
@@ -1532,7 +1497,7 @@ private fun ProjectRow(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.small)
                 .background(
-                    if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+                    if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
                 )
                 .clickable(onClick = onClick)
                 .pointerInput(project.id) {
@@ -1550,9 +1515,9 @@ private fun ProjectRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Rounded.FolderOpen,
+                imageVector = PixelIcons.Folder,
                 contentDescription = null,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
@@ -1590,7 +1555,7 @@ private fun ProjectRow(
                     clipboardManager.setText(AnnotatedString(project.name))
                     contextMenuVisible = false
                 },
-                leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp)) },
+                leadingIcon = { Icon(PixelIcons.Copy, null, Modifier.size(16.dp)) },
             )
             if (teamRole.isAtLeastAdmin()) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
@@ -1600,7 +1565,7 @@ private fun ProjectRow(
                         contextMenuVisible = false
                         onClick()
                     },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(PixelIcons.Edit, null, Modifier.size(16.dp)) },
                 )
             }
         }
@@ -1618,7 +1583,7 @@ private fun ThreadSidebarRow(thread: Thread, isSelected: Boolean, onClick: () ->
             .clip(MaterialTheme.shapes.small)
             .background(
                 when {
-                    isSelected -> MaterialTheme.colorScheme.surfaceContainerHigh
+                    isSelected -> MaterialTheme.colorScheme.secondaryContainer
                     isHovered -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
                     else -> Color.Transparent
                 }
@@ -1630,16 +1595,16 @@ private fun ThreadSidebarRow(thread: Thread, isSelected: Boolean, onClick: () ->
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Article,
+            imageVector = PixelIcons.File,
             contentDescription = null,
-            modifier = Modifier.size(12.dp),
-            tint = if (isSelected) MaterialTheme.colorScheme.primary
+            modifier = Modifier.size(16.dp),
+            tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                    else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             text = thread.name,
             modifier = Modifier.weight(1f),
-            color = if (isSelected) MaterialTheme.colorScheme.primary
+            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                     else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
             maxLines = 1,
@@ -1692,7 +1657,7 @@ private fun ThreadListDialog(state: MainStore.State, component: MainComponent) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        androidx.compose.material3.Switch(
+                        Switch(
                             checked = showArchived,
                             onCheckedChange = { showArchived = it },
                             modifier = Modifier.height(24.dp),
@@ -1747,7 +1712,7 @@ private fun ThreadListItem(thread: Thread, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Article,
+            imageVector = PixelIcons.File,
             contentDescription = null,
             modifier = Modifier.size(16.dp),
             tint = if (thread.isArchived) MaterialTheme.colorScheme.onSurfaceVariant
@@ -1772,7 +1737,7 @@ private fun ThreadListItem(thread: Thread, onClick: () -> Unit) {
             )
         } else {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                imageVector = PixelIcons.ChevronRight,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1891,9 +1856,9 @@ private fun ThreadDetailDialog(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Article,
+                        imageVector = PixelIcons.File,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Text(
@@ -1918,7 +1883,7 @@ private fun ThreadDetailDialog(
                     }
                     IconButton(onClick = component::onCloseThread, modifier = Modifier.size(28.dp)) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = PixelIcons.Close,
                             contentDescription = "닫기",
                             modifier = Modifier.size(16.dp),
                         )
@@ -2045,7 +2010,7 @@ private fun WebhookRow(webhook: Webhook, canManage: Boolean, onEdit: () -> Unit,
                 TextButton(onClick = onEdit) { Text("편집") }
                 IconButton(onClick = onDelete) {
                     Icon(
-                        imageVector = Icons.Rounded.Close,
+                        imageVector = PixelIcons.Close,
                         contentDescription = "삭제",
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2217,7 +2182,7 @@ private fun WorkspacePane(state: MainStore.State, component: MainComponent) {
                 onChanged = component::onReloadClick,
             )
             else -> WorkspaceEmptyState(
-                icon = Icons.Rounded.FolderOpen,
+                icon = PixelIcons.Folder,
                 title = state.selectedTeam?.name ?: "팀을 선택하세요",
                 description = "채널 또는 프로젝트를 선택하세요.",
             )
@@ -2231,7 +2196,7 @@ internal fun WorkspaceEmptyState(icon: ImageVector, title: String, description: 
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Surface(
             modifier = Modifier.widthIn(max = 448.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = CoworkNotch.sm,
             color = colors.surface,
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
@@ -2265,7 +2230,7 @@ private fun ColumnScope.ChannelWorkspace(state: MainStore.State, channel: Channe
         )
         if (channel.isPrivate) {
             Icon(
-                imageVector = Icons.Rounded.Lock,
+                imageVector = PixelIcons.Lock,
                 contentDescription = "비공개",
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2344,9 +2309,9 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
             }) { Text("고정됨") }
             IconButton(onClick = component::onOpenThreadList) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Article,
+                    imageVector = PixelIcons.File,
                     contentDescription = "스레드 목록",
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(24.dp),
                     tint = if (state.threads.any { !it.isArchived })
                         MaterialTheme.colorScheme.primary
                     else
@@ -2424,7 +2389,7 @@ private fun ColumnScope.TextChannelContent(state: MainStore.State, component: Ma
                 Text("고정된 메시지가 없습니다.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             pinnedMessages.forEach { message ->
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = RoundedCornerShape(10.dp)) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .5f), shape = CoworkNotch.sm) {
                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                         Text(message.content)
                         Text(authorLabel(message.authorId, message.webhook), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2458,7 +2423,7 @@ private fun ColumnScope.WebhookChannelContent(state: MainStore.State, component:
         )
         if (canManage) {
             TextButton(onClick = component::onAddWebhookClick) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(PixelIcons.Plus, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("웹훅 추가")
             }
@@ -2555,7 +2520,7 @@ private fun ColumnScope.MeetingNoteChannelContent(state: MainStore.State, compon
             TextButton(onClick = { isTemplateManagerOpen = true }) { Text("템플릿 관리") }
         if (state.activeTemplate != null) {
             TextButton(onClick = component::onCreateMeetingNoteClick) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(PixelIcons.Plus, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("새 회의록")
             }
@@ -2721,7 +2686,7 @@ private fun MeetingNoteDetailDialog(
                             TextButton(onClick = { isEditing = !isEditing }) { Text(if (isEditing) "보기" else "편집") }
                         }
                         IconButton(onClick = onDismiss) {
-                            Icon(Icons.Rounded.Close, contentDescription = "닫기")
+                            Icon(PixelIcons.Close, contentDescription = "닫기")
                         }
                     }
                 }
@@ -2874,7 +2839,7 @@ private fun MessageRow(
                     )
                 }
                 message.mentionedMessage?.let { quoted ->
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), shape = RoundedCornerShape(6.dp)) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .55f), shape = CoworkNotch.sm) {
                         Text(
                             "${authorLabel(quoted.authorId, quoted.webhook)}: ${quoted.content}",
                             modifier = Modifier.fillMaxWidth().padding(7.dp),
@@ -2901,7 +2866,7 @@ private fun MessageRow(
                                 }
                             },
                             color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .5f),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = CoworkNotch.sm,
                         ) {
                             Text(
                                 "${attachment.name} · ${attachment.size} bytes",
@@ -2928,7 +2893,7 @@ private fun MessageRow(
                                     }
                                 },
                                 color = if (reaction.myReaction) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp),
+                                shape = CoworkNotch.sm,
                             ) {
                                 Text("${reaction.emoji} ${reaction.count}", Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
                             }
@@ -2951,7 +2916,7 @@ private fun MessageRow(
                     clipboardManager.setText(AnnotatedString(message.content))
                     contextMenuVisible = false
                 },
-                leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                leadingIcon = { Icon(PixelIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp)) },
             )
             // 서버는 스레드 안의 메시지(threadId)만 PARENT_IN_THREAD로 거절한다. 인라인 답장도 스레드를 시작할 수 있다.
             if (message.threadId == null && !isOptimistic) {
@@ -2999,7 +2964,7 @@ private fun MessageRow(
                         contextMenuVisible = false
                         component.onStartEditMessage(message.id)
                     },
-                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    leadingIcon = { Icon(PixelIcons.Edit, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 )
             }
             if (canDelete) {
@@ -3009,7 +2974,7 @@ private fun MessageRow(
                         contextMenuVisible = false
                         component.onDeleteMessage(message.id)
                     },
-                    leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(PixelIcons.Trash, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.error) },
                 )
             }
         }
@@ -3185,9 +3150,9 @@ private fun EmptyPaneText(text: String) {
 }
 
 private enum class SettingsCategory(val label: String, val icon: ImageVector) {
-    Appearance("외관", Icons.Rounded.Tune),
-    Account("내 계정", Icons.Rounded.Person),
-    Update("업데이트", Icons.Rounded.SystemUpdate),
+    Appearance("외관", PixelIcons.Filter),
+    Account("내 계정", PixelIcons.Users),
+    Update("업데이트", PixelIcons.Download),
 }
 
 @Composable
@@ -3229,7 +3194,7 @@ private fun SettingsDialog(
                             .fillMaxWidth()
                             .clip(MaterialTheme.shapes.small)
                             .background(
-                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                if (isSelected) MaterialTheme.colorScheme.secondaryContainer
                                 else Color.Transparent
                             )
                             .clickable { selectedCategory = category }
@@ -3241,14 +3206,14 @@ private fun SettingsDialog(
                             imageVector = category.icon,
                             contentDescription = null,
                             modifier = Modifier.size(15.dp),
-                            tint = if (isSelected) MaterialTheme.colorScheme.primary
+                            tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                                    else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = category.label,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary
+                            color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -3279,7 +3244,7 @@ private fun SettingsDialog(
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = PixelIcons.Close,
                             contentDescription = "닫기",
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3472,7 +3437,7 @@ private fun UpdateSettingsPanel() {
             Image(
                 painter = painterResource(Res.drawable.icon_windows),
                 contentDescription = null,
-                modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
+                modifier = Modifier.size(32.dp).clip(CoworkNotch.sm),
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -3555,7 +3520,7 @@ private fun <T> SegmentedSelector(
             Box(
                 modifier = Modifier
                     .background(
-                        if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        if (isSelected) MaterialTheme.colorScheme.secondaryContainer
                         else Color.Transparent
                     )
                     .clickable { onSelect(option) }
@@ -3566,7 +3531,7 @@ private fun <T> SegmentedSelector(
                     text = label(option),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary
+                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -3604,9 +3569,9 @@ private fun <T> SettingsDropdown(
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Icon(
-                imageVector = Icons.Rounded.ExpandMore,
+                imageVector = PixelIcons.ChevronDown,
                 contentDescription = null,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -3688,7 +3653,7 @@ private fun CreateTeamDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector = PixelIcons.Plus,
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp),
                                 tint = Color.White,
@@ -3697,7 +3662,7 @@ private fun CreateTeamDialog(
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(
-                                imageVector = Icons.Rounded.Add,
+                                imageVector = PixelIcons.Plus,
                                 contentDescription = null,
                                 modifier = Modifier.size(24.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3911,7 +3876,7 @@ private fun CoworkDialog(
         ) {
             Surface(
                 shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = MaterialTheme.colorScheme.surface, // 디자인 시스템 Dialog 바탕
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = 16.dp,
                 tonalElevation = 0.dp,
@@ -3952,9 +3917,9 @@ private fun CoworkDialogHeader(
             }
             IconButton(onClick = onDismiss) {
                 Icon(
-                    imageVector = Icons.Rounded.Close,
+                    imageVector = PixelIcons.Close,
                     contentDescription = "닫기",
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -4059,9 +4024,9 @@ private fun TypeButton(
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
-    val background = if (isSelected) MaterialTheme.colorScheme.primary
+    val background = if (isSelected) MaterialTheme.colorScheme.secondary
                      else MaterialTheme.colorScheme.surfaceVariant
-    val foreground = if (isSelected) MaterialTheme.colorScheme.onPrimary
+    val foreground = if (isSelected) MaterialTheme.colorScheme.onSecondary
                      else MaterialTheme.colorScheme.onSurfaceVariant
 
     Row(
@@ -4119,12 +4084,12 @@ private fun TeamRole.label(): String = when (this) {
 }
 
 private fun ChannelType.icon(): ImageVector = when (this) {
-    ChannelType.Text -> Icons.Rounded.ChatBubble
-    ChannelType.Voice -> Icons.AutoMirrored.Rounded.VolumeUp
+    ChannelType.Text -> PixelIcons.Hash
+    ChannelType.Voice -> PixelIcons.Headphones
     ChannelType.Webhook -> Icons.Rounded.Link
-    ChannelType.MeetingNote -> Icons.AutoMirrored.Rounded.Article
-    ChannelType.AccountShare -> Icons.Rounded.Person
-    ChannelType.FileShare -> Icons.AutoMirrored.Rounded.Article
+    ChannelType.MeetingNote -> PixelIcons.File
+    ChannelType.AccountShare -> PixelIcons.Users
+    ChannelType.FileShare -> PixelIcons.File
     ChannelType.Unknown -> Icons.AutoMirrored.Rounded.HelpOutline
 }
 
