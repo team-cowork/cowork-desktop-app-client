@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +26,7 @@ import dev.snipme.highlights.model.BoldHighlight
 import dev.snipme.highlights.model.ColorHighlight
 import dev.snipme.highlights.model.SyntaxLanguage
 import dev.snipme.highlights.model.SyntaxThemes
+import com.cowork.desktop.client.ui.theme.CoworkNotch
 
 // Discord처럼 ```kt 같은 짧은 이름도 받는다. 전체 이름은 SyntaxLanguage.getByName이 찾는다.
 private val languageAliases = mapOf(
@@ -80,7 +80,7 @@ internal fun CodeBlock(code: String, language: String?) {
     val style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
     Surface(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        shape = RoundedCornerShape(6.dp),
+        shape = CoworkNotch.sm,
         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f),
     ) {
         Row(Modifier.padding(10.dp)) {

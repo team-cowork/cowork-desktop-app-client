@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +21,9 @@ import com.cowork.desktop.client.domain.model.UserProfile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.component.TextButton
+import com.cowork.desktop.client.ui.component.CoworkCounter
+import com.cowork.desktop.client.ui.icon.PixelIcons
 
 @Composable
 internal fun DirectMessageSidebar(
@@ -55,7 +57,7 @@ internal fun DirectMessageSidebar(
 
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SidebarAction(Icons.Rounded.Search, "대화 찾기 또는 시작하기", colors.surfaceContainer) { showSearch = true }
+        SidebarAction(PixelIcons.Search, "대화 찾기 또는 시작하기", colors.surfaceContainer) { showSearch = true }
         SidebarAction(Icons.Rounded.Link, "초대 코드로 참여하기", Color.Transparent, onJoinTeam)
         SidebarSectionHeader("다이렉트 메시지", "새 메시지") { showSearch = true }
         val rows = conversations
@@ -80,7 +82,7 @@ internal fun DirectMessageSidebar(
                         selected = selected,
                         onClick = { onOpen(dm.channelId) },
                         shape = MaterialTheme.shapes.medium,
-                        color = if (selected) colors.surfaceContainerHigh else Color.Transparent,
+                        color = if (selected) colors.secondaryContainer else Color.Transparent,
                     ) {
                         Row(
                             Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp),
@@ -99,7 +101,7 @@ internal fun DirectMessageSidebar(
                                 }
                             }
                             if (dm.unreadCount > 0 && dm.channelId != selectedId) {
-                                Badge { Text(if (dm.unreadCount > 99) "99+" else dm.unreadCount.toString()) }
+                                CoworkCounter(dm.unreadCount)
                             }
                         }
                     }

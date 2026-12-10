@@ -16,12 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CropSquare
 import androidx.compose.material.icons.rounded.FilterNone
 import androidx.compose.material.icons.rounded.Remove
@@ -54,6 +50,8 @@ import com.cowork.desktop.client.ui.theme.CoworkTheme
 import io.ktor.client.HttpClient
 import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.theme.CoworkNotch
+import com.cowork.desktop.client.ui.icon.PixelIcons
 
 @Composable
 internal fun WindowScope.AppTitleBar(
@@ -87,7 +85,7 @@ internal fun WindowScope.AppTitleBar(
                 ) {
                     val icon = team?.iconUrl?.let { rememberRemoteImageBitmap(it, koinInject<HttpClient>()) }
                     if (icon != null) {
-                        Image(icon, null, Modifier.size(16.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                        Image(icon, null, Modifier.size(16.dp).clip(CoworkNotch.md), contentScale = ContentScale.Crop)
                     } else {
                         Icon(painterResource(Res.drawable.logo_cowork), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                     }
@@ -102,8 +100,8 @@ internal fun WindowScope.AppTitleBar(
             }
             if (main != null && state != null) {
                 Row(Modifier.align(Alignment.CenterStart).padding(start = if (isMacOs) 80.dp else 4.dp)) {
-                    TitleBarButton(Icons.AutoMirrored.Rounded.ArrowBack, "뒤로", enabled = state.canGoBack, onClick = main::onGoBack)
-                    TitleBarButton(Icons.AutoMirrored.Rounded.ArrowForward, "앞으로", enabled = state.canGoForward, onClick = main::onGoForward)
+                    TitleBarButton(PixelIcons.ArrowLeft, "뒤로", enabled = state.canGoBack, onClick = main::onGoBack)
+                    TitleBarButton(PixelIcons.ArrowRight, "앞으로", enabled = state.canGoForward, onClick = main::onGoForward)
                 }
             }
             if (!isMacOs) {
@@ -115,7 +113,7 @@ internal fun WindowScope.AppTitleBar(
                         width = 38.dp,
                         onClick = toggleMaximized,
                     )
-                    TitleBarButton(Icons.Rounded.Close, "닫기", width = 38.dp, closeButton = true, onClick = onClose)
+                    TitleBarButton(PixelIcons.Close, "닫기", width = 38.dp, closeButton = true, onClick = onClose)
                 }
             }
             HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = MaterialTheme.colorScheme.outlineVariant)

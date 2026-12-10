@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.component.TextButton
 
 @Composable
 internal fun NewDirectMessageDialog(

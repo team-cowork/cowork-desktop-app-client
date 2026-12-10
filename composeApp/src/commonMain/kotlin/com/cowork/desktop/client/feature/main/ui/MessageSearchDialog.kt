@@ -14,24 +14,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.Button
+import com.cowork.desktop.client.ui.component.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.cowork.desktop.client.ui.component.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.cowork.desktop.client.ui.component.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.cowork.desktop.client.ui.component.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -59,6 +56,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import com.cowork.desktop.client.ui.theme.CoworkNotch
+import com.cowork.desktop.client.ui.icon.PixelIcons
 
 private enum class SearchFileFilter(
     val label: String,
@@ -165,7 +164,7 @@ internal fun MessageSearchDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier.width(880.dp).height(720.dp),
-            shape = RoundedCornerShape(20.dp),
+            shape = CoworkNotch.sm,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 10.dp,
         ) {
@@ -192,11 +191,11 @@ internal fun MessageSearchDialog(
                             label = { Text("메시지 내용") },
                             placeholder = { Text("찾을 단어나 문장을 입력하세요") },
                             singleLine = true,
-                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            leadingIcon = { Icon(PixelIcons.Search, contentDescription = null) },
                             trailingIcon = {
                                 if (queryText.isNotEmpty()) {
                                     IconButton(onClick = { queryText = "" }) {
-                                        Icon(Icons.Rounded.Close, contentDescription = "검색어 지우기")
+                                        Icon(PixelIcons.Close, contentDescription = "검색어 지우기")
                                     }
                                 }
                             },
@@ -393,11 +392,11 @@ private fun SearchEmptyState(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = CoworkNotch.sm,
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Search,
+                    imageVector = PixelIcons.Search,
                     contentDescription = null,
                     modifier = Modifier.padding(14.dp).size(28.dp),
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -419,7 +418,7 @@ private fun SearchEmptyState(
 private fun SearchResultCard(item: ChatMessageSearchItem) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = CoworkNotch.sm,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
@@ -465,7 +464,7 @@ private fun SearchResultCard(item: ChatMessageSearchItem) {
                 ) {
                     Surface(
                         modifier = Modifier.width(3.dp).height(42.dp),
-                        shape = RoundedCornerShape(2.dp),
+                        shape = CoworkNotch.sm,
                         color = MaterialTheme.colorScheme.primary,
                     ) {}
                     HighlightedSearchText(
@@ -481,7 +480,7 @@ private fun SearchResultCard(item: ChatMessageSearchItem) {
 @Composable
 private fun SearchResultBadge(label: String) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = CoworkNotch.sm,
         color = MaterialTheme.colorScheme.secondaryContainer,
     ) {
         Text(
