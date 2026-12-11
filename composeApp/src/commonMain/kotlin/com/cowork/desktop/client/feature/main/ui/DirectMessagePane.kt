@@ -263,7 +263,7 @@ internal fun DirectMessagePane(
                         }
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(20.dp))
                 ChatInput(
                     value = draft.text,
                     onValueChange = draft::edit,
