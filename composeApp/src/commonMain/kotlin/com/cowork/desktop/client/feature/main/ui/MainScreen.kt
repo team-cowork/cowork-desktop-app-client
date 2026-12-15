@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import com.cowork.desktop.client.ui.component.Button
 import com.cowork.desktop.client.ui.component.CoworkCounter
@@ -1186,10 +1187,25 @@ internal fun rememberCachedImageBitmap(cacheKey: String, load: suspend () -> Ima
     }.value
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SettingsIconButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
-        Icon(PixelIcons.Settings, "사용자 설정", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun SettingsIconButton(onClick: () -> Unit) {
+    val hasUpdate = LocalAppUpdates.current.available != null
+    val label = if (hasUpdate) "사용자 설정 · 업데이트 있음" else "사용자 설정"
+    val colors = MaterialTheme.colorScheme
+    TooltipArea(tooltip = {
+        Surface(shape = MaterialTheme.shapes.small, color = colors.inverseSurface, contentColor = colors.inverseOnSurface) {
+            Text(label, Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
+        }
+    }) {
+        IconButton(onClick = onClick, modifier = Modifier.size(36.dp)) {
+            Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+                Icon(PixelIcons.Settings, label, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+                if (hasUpdate) {
+                    Spacer(Modifier.align(Alignment.TopEnd).size(6.dp).background(colors.primary, CircleShape))
+                }
+            }
+        }
     }
 }
 
@@ -3166,7 +3182,10 @@ private fun SettingsDialog(
     onMarketingEmailChange: (Boolean) -> Unit,
     onReload: () -> Unit,
 ) {
-    var selectedCategory by remember { mutableStateOf(SettingsCategory.Appearance) }
+    val updates = LocalAppUpdates.current
+    var selectedCategory by remember {
+        mutableStateOf(if (updates.available != null) SettingsCategory.Update else SettingsCategory.Appearance)
+    }
 
     CoworkDialog(onDismissRequest = onDismiss) {
         Row(modifier = Modifier.width(700.dp).height(560.dp)) {
@@ -3412,7 +3431,7 @@ private fun AccountSettingsPanel(
 }
 
 @Composable
-private fun UpdateSettingsPanel() {
+internal fun UpdateSettingsPanel() {
     val updates = LocalAppUpdates.current
     val update = updates.available
     val failure = updates.failure
@@ -3420,6 +3439,7 @@ private fun UpdateSettingsPanel() {
         failure != null -> failure
         updates.busy && update != null -> "업데이트를 준비하는 중…"
         updates.busy -> "최신 버전을 확인하는 중…"
+        update?.installerUrl != null -> "새 버전 ${update.version}이 있습니다. 설치하는 동안 코워크가 잠시 종료됩니다."
         update != null -> "새 버전 ${update.version}이 있습니다."
         updates.latest != null -> "최신 버전을 사용 중입니다."
         else -> null
@@ -3462,7 +3482,7 @@ private fun UpdateSettingsPanel() {
                 val label = when {
                     update == null -> "확인"
                     update.installerUrl == null -> "릴리스 열기"
-                    else -> "업데이트"
+                    else -> "다운로드 및 설치"
                 }
                 Text(label)
             }
