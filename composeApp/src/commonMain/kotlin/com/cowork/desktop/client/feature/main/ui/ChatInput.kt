@@ -74,7 +74,7 @@ internal fun ChatInput(
     OutlinedTextField(
         value = field,
         onValueChange = ::update,
-        modifier = modifier.heightIn(min = 64.dp).onPreviewKeyEvent { event ->
+        modifier = modifier.heightIn(min = 48.dp).onPreviewKeyEvent { event ->
             if (!enabled || event.type != KeyEventType.KeyDown ||
                 (event.key != Key.Enter && event.key != Key.NumPadEnter) ||
                 event.isCtrlPressed || event.isAltPressed || event.isMetaPressed

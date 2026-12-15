@@ -1,5 +1,7 @@
 package com.cowork.desktop.client.feature.update
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -14,6 +16,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 internal val LocalAppUpdates = staticCompositionLocalOf<AppUpdateState> { error("업데이트 상태가 필요합니다.") }
+
+@Composable
+internal fun CheckForAppUpdate(updates: AppUpdateState, isConnected: Boolean) {
+    LaunchedEffect(updates, isConnected) {
+        if (isConnected && updates.latest == null) updates.check()
+    }
+}
 
 internal class AppUpdateState(
     private val scope: CoroutineScope,

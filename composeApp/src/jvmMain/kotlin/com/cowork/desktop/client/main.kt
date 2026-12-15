@@ -2,10 +2,13 @@ package com.cowork.desktop.client
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowDecoration
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.arkivanov.decompose.DefaultComponentContext
@@ -115,7 +118,12 @@ private fun runDesktopApp(instance: DesktopInstance?, mailbox: WindowsConsentMai
     }
 
     application {
-        val windowState = rememberWindowState(width = 1280.dp, height = 800.dp)
+        // 전체 화면으로 시작하고, 창 모드로 줄이면 화면 정중앙에 이 크기로 나타난다.
+        val windowState = rememberWindowState(
+            placement = WindowPlacement.Maximized,
+            position = WindowPosition.Aligned(Alignment.Center),
+            width = 1600.dp, height = 890.dp,
+        )
         val windowIcon = if (isMacOs) painterResource(Res.drawable.icon_macos)
                          else painterResource(Res.drawable.icon_windows)
 
